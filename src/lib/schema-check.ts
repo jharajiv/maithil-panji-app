@@ -13,4 +13,5 @@ export const SCHEMA_NEEDS: SchemaNeed[] = [
   { table: "stories", select: "id", section: 10, what: "stories and photos" },
   { table: "ai_calls", select: "id,model,cache_read", section: 11, what: "AI token counts" },
   { table: "chat_feedback", select: "id,at", section: 12, what: "chat feedback" },
+  { table: "person_notices", select: "id,tree_id", section: 13, what: "notices to living relatives" },
 ];

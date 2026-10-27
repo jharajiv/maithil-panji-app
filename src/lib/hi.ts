@@ -37,7 +37,7 @@ const upTerm = (g: number, mother = false) => termOf(g === 1 ? (mother ? "mother
 
 /* ───────────────────────── the questions ───────────────────────── */
 
-const nm = (p: DPerson) => (p.placeholder ? "(नाम ज्ञात नहीं)" : p.name_dev || p.name_roman);
+const nm = (p: DPerson) => (p.private ? p.name_dev || p.name_roman : p.placeholder ? "(नाम ज्ञात नहीं)" : p.name_dev || p.name_roman);
 const first = (p: DPerson) => nm(p).split(" ")[0]!;
 
 export interface HiGoal { question: string; section: string; quick: string[] }
@@ -191,7 +191,7 @@ const UI_HI: Record<string, string> = {
   "Pick a date": "तारीख़ चुनिए", "Day": "दिन", "Month": "महीना", "Year": "साल", "Use this date": "यह तारीख़ लीजिए", "Only the year": "केवल साल",
   "Add a photo": "फ़ोटो जोड़िए", "Add a photo of yourself, or of anyone in the tree": "अपनी या वंशावली में किसी की फ़ोटो जोड़िए",
   "Drawing your tree…": "आपकी वंशावली बन रही है…",
-  "More": "और", "Chat": "बातचीत", "My tree": "मेरी वंशावली", "Welcome": "स्वागत", "Suggested corrections": "सुझाए गए सुधार", "Stories waiting for you": "आपके उत्तर की प्रतीक्षा में कहानियाँ", "waiting for you": "आपके उत्तर की प्रतीक्षा में", "Share and invite family": "परिवार को भेजिए और जोड़िए", "Where we are today": "हम आज कहाँ हैं", "Download PDF": "PDF डाउनलोड कीजिए", "Start over": "फिर से शुरू कीजिए", "Families": "परिवार",
+  "More": "और", "Chat": "बातचीत", "My tree": "मेरी वंशावली", "Welcome": "स्वागत", "Tell your relatives": "अपने रिश्तेदारों को बताइए", "Suggested corrections": "सुझाए गए सुधार", "Stories waiting for you": "आपके उत्तर की प्रतीक्षा में कहानियाँ", "waiting for you": "आपके उत्तर की प्रतीक्षा में", "Share and invite family": "परिवार को भेजिए और जोड़िए", "Where we are today": "हम आज कहाँ हैं", "Download PDF": "PDF डाउनलोड कीजिए", "Start over": "फिर से शुरू कीजिए", "Families": "परिवार",
   "Invite a relative to help": "किसी रिश्तेदार को मदद के लिए बुलाइए", "Share with your family": "अपने परिवार को भेजिए",
   "Someone in your family may know more.": "परिवार में किसी को शायद और पता हो।", "Your tree is ready to share.": "आपकी वंशावली भेजने के लिए तैयार है।",
   "Tip: you can also type a whole sentence, or speak.": "सुझाव: पूरा वाक्य भी लिख सकते हैं, या बोल सकते हैं।", "Hide": "छिपाइए",

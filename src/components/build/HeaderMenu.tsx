@@ -1,14 +1,14 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { BookHeart, Download, Globe2, MessageSquareWarning, MoreHorizontal, Replace, RotateCcw, Share2 } from "lucide-react";
+import { BookHeart, Download, Globe2, HeartHandshake, MessageSquareWarning, MoreHorizontal, Replace, RotateCcw, Share2 } from "lucide-react";
 import { tr, type Lang } from "@/lib/hi";
 
 /**
  * Phone only: the "⋯" button at the end of the slim header. Corrections, Share, PDF and Start over live here
  * so the header stays one thin row and the chat gets the room.
  */
-export function HeaderMenu({ lang, corrections, onCorrections, stories = 0, onStories, onShare, onPdf, onMap, onBulk, onReset }: {
-  lang: Lang; corrections: number; stories?: number; onStories?: () => void;
+export function HeaderMenu({ lang, corrections, onCorrections, stories = 0, onStories, tell = 0, onTell, onShare, onPdf, onMap, onBulk, onReset }: {
+  lang: Lang; corrections: number; stories?: number; onStories?: () => void; tell?: number; onTell?: () => void;
   onCorrections: () => void; onShare?: () => void; onPdf?: () => void; onMap?: () => void; onBulk?: () => void; onReset?: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -34,6 +34,7 @@ export function HeaderMenu({ lang, corrections, onCorrections, stories = 0, onSt
         <div role="menu" className="absolute right-0 top-11 z-40 w-64 overflow-hidden rounded-2xl border bg-card py-1 shadow-xl">
           {corrections > 0 && item("c", MessageSquareWarning, tr(lang, "Suggested corrections"), onCorrections, <span className="rounded-full bg-terracotta px-2 text-xs font-semibold text-white">{corrections}</span>)}
           {stories > 0 && onStories && item("t", BookHeart, tr(lang, "Stories waiting for you"), onStories, <span className="rounded-full bg-terracotta px-2 text-xs font-semibold text-white">{stories}</span>)}
+          {onTell && item("n", HeartHandshake, tr(lang, "Tell your relatives"), onTell, tell > 0 ? <span className="rounded-full bg-terracotta px-2 text-xs font-semibold text-white">{tell}</span> : undefined)}
           {onShare && item("s", Share2, tr(lang, "Share and invite family"), onShare)}
           {onMap && item("m", Globe2, tr(lang, "Where we are today"), onMap)}
           {onBulk && item("b", Replace, tr(lang, "Fix a spelling everywhere"), onBulk)}

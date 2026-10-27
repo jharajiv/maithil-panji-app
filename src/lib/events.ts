@@ -37,9 +37,10 @@ export type EventName = (typeof EVENT_NAMES)[number];
  *  chat_fallback   the chat did not understand a reply ("Sorry, I did not catch that"); chat_offtopic  an off-topic message; chat_loop_skip  a question asked three times and skipped
  *  cmd_run / cmd_resume_yes / cmd_resume_no   a typed command was carried out; the person then chose to go back to the questions or not
  *  fb_up / fb_down / fb_shared   thumbs under a chat answer; fb_shared = the person agreed to send that one exchange to the team
+ *  notice_sent / notice_opened / notice_confirmed / notice_updated / notice_removed   a living relative was told (link made), opened their page, and what they chose; notice_reminded = the one reminder to the creator
  *  ai_alert_70 / ai_alert_100   the "AI use today" email was sent (so it is sent once a day)
  */
-export const SERVER_EVENTS = ["ai_turn", "ai_call", "ai_call_light", "ai_save_gate", "ai_day_limit", "ai_alert_70", "ai_alert_100", "story_added", "story_approved", "ai_timeout", "ai_error", "chat_fallback", "chat_offtopic", "chat_loop_skip", "cmd_run", "cmd_resume_yes", "cmd_resume_no", "fb_up", "fb_down", "fb_shared"] as const;
+export const SERVER_EVENTS = ["ai_turn", "ai_call", "ai_call_light", "ai_save_gate", "ai_day_limit", "ai_alert_70", "ai_alert_100", "story_added", "story_approved", "ai_timeout", "ai_error", "chat_fallback", "chat_offtopic", "chat_loop_skip", "cmd_run", "cmd_resume_yes", "cmd_resume_no", "fb_up", "fb_down", "fb_shared", "notice_sent", "notice_opened", "notice_confirmed", "notice_updated", "notice_removed", "notice_reminded"] as const;
 /** "faq:<id>" = the ready-made answer with that id was given; "faq_unanswered" = a typed question we had no answer for (never the words themselves) */
 export type ServerEvent = (typeof SERVER_EVENTS)[number] | "faq_unanswered" | `faq:${string}` | `goal:${string}` | `skip:${string}`;
 export const isEvent = (n: unknown): n is EventName => typeof n === "string" && (EVENT_NAMES as readonly string[]).includes(n);

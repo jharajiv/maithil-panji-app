@@ -92,6 +92,12 @@ export const USAGE_ROWS: [string, string][] = [
   ["ai_save_gate", "AI helper stepped aside: tree not saved yet"],
   ["ai_day_limit", "AI helper stepped aside: a device used its day’s answers"],
   ["community_clicked", "Tapped “Join our WhatsApp community”"],
+  ["notice_sent", "Living relatives told (a personal link was made)"],
+  ["notice_opened", "Relatives who opened their page"],
+  ["notice_confirmed", "Relatives who said “this is correct”"],
+  ["notice_updated", "Relatives who corrected their own details"],
+  ["notice_removed", "Relatives who asked to be shown as Private"],
+  ["notice_reminded", "Reminders sent to a creator (one per notice)"],
 ];
 const pct = (n: number, of: number) => (of ? Math.round((1000 * n) / of) / 10 : 0);
 export function buildQuality(c: Record<string, number>): Quality | undefined {

@@ -45,7 +45,7 @@ export function sanitizeFamily(raw: unknown, opts: { stored?: boolean } = {}): D
       photo: opts.stored ? photo(o.photo) : undefined,
       whatsapp: opts.stored && typeof o.whatsapp === "string" && /^\+\d{6,15}$/.test(o.whatsapp) ? o.whatsapp : undefined,
       links: opts.stored ? links(o.links) : undefined,
-      is_me: o.is_me === true || undefined, placeholder: o.placeholder === true || undefined, flags,
+      is_me: o.is_me === true || undefined, placeholder: o.placeholder === true || undefined, private: o.private === true || undefined, flags,
     });
   }
   const ids = new Set(persons.map((p) => p.id));

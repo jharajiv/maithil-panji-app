@@ -233,3 +233,24 @@ create table if not exists public.chat_feedback (
 );
 create index if not exists chat_feedback_at_idx on public.chat_feedback (at);
 alter table public.chat_feedback enable row level security;
+
+-- 13. NOTICES TO LIVING RELATIVES — when someone adds a living relative to a tree, they can send that relative a personal link (from their own
+--     WhatsApp) where the relative sees what is recorded, confirms it, corrects it or asks to be removed. This table holds NO personal details
+--     (the name is read from the tree): only the hash of the link, who sent it and when, and what the relative answered, so there is a record
+--     that the person was told, and it survives even after the person asked to be shown as "Private". Safe to run again.
+create table if not exists public.person_notices (
+  id           text primary key,
+  tree_id      text not null references public.trees(id) on delete cascade,
+  person_id    text not null,                      -- id inside that tree ("p3")
+  secret_hash  text not null,                      -- SHA-256 of the secret in the personal link
+  by_name      text,                               -- who the message came from, as the relative sees it
+  created_at   timestamptz not null default now(),
+  sent_at      timestamptz,                        -- the creator opened WhatsApp or copied the message
+  opened_at    timestamptz,
+  responded_at timestamptz,
+  response     text check (response in ('confirmed', 'updated', 'removed')),
+  reminded_at  timestamptz,                        -- the one reminder sent to the creator
+  unique (tree_id, person_id)
+);
+create index if not exists person_notices_due_idx on public.person_notices (sent_at) where responded_at is null and reminded_at is null;
+alter table public.person_notices enable row level security;

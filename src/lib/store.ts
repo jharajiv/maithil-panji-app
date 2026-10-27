@@ -58,6 +58,22 @@ export interface SessionRow { token_hash: string; account_id: string; expires_at
 export interface ConsentRow { tree_id: string; member_id: string; kind: string; version: string; given_at: string }
 /** a newsletter subscriber: "pending" until the link in the confirmation email is opened */
 export interface Subscriber { email: string; status: "pending" | "confirmed" | "unsubscribed"; lang: "en" | "hi"; source: string; created_at: string; last_sent_at?: string; confirmed_at?: string; unsubscribed_at?: string }
+/**
+ * "Tell your relative": one row per living person the creator told about being in the tree. It holds NO personal details (the name is read from the
+ * tree): only the proof of what was done and when, so the trail is still there after the person asked to be removed.
+ */
+export interface NoticeRow {
+  id: string; tree_id: string; person_id: string;
+  /** hash of the secret in the personal link (the secret itself is shown to the creator once) */
+  secret_hash: string;
+  /** who the message came from, as the relative sees it (the person who made the link) */
+  by_name?: string;
+  created_at: string;
+  /** the creator opened WhatsApp / copied the message (so: told) */ sent_at?: string;
+  opened_at?: string; responded_at?: string;
+  response?: "confirmed" | "updated" | "removed";
+  /** the one reminder to the creator, sent once */ reminded_at?: string;
+}
 /** the tokens one call to an AI model used (no text, no person: only numbers) */
 export interface AiCall { at: string; model: string; kind: string; input: number; cache_write: number; cache_read: number; output: number }
 /** one exchange a person chose to send to the team after a thumbs-down (see /api/feedback) */
@@ -110,6 +126,17 @@ export interface Store {
   addSuggestion(row: Suggestion): Promise<void>;
   listSuggestions(treeId: string): Promise<Suggestion[]>;
   resolveSuggestion(treeId: string, id: string, status: "applied" | "dismissed"): Promise<boolean>;
+  /** a living person's suggested corrections go when the person is made private */
+  deleteSuggestionsFor(treeId: string, personId: string): Promise<void>;
+  /* "tell your relative" (see NoticeRow) */
+  getNotice(treeId: string, personId: string): Promise<NoticeRow | null>;
+  getNoticeByHash(treeId: string, secretHash: string): Promise<NoticeRow | null>;
+  listNotices(treeId: string): Promise<NoticeRow[]>;
+  /** create the notice, or replace the one for the same person (the old link stops working) */
+  putNotice(row: NoticeRow): Promise<void>;
+  patchNotice(treeId: string, personId: string, patch: Partial<Omit<NoticeRow, "id" | "tree_id" | "person_id">>): Promise<void>;
+  /** told before `beforeIso`, no answer yet and not reminded (for the daily reminder to the creator) */
+  listDueNotices(beforeIso: string, limit?: number): Promise<NoticeRow[]>;
   /* story board: photos and memories on a person (see stories.ts) */
   addStory(row: Story): Promise<void>;
   /** every story of a tree (or of one person); `light` leaves out the photo and text (for counting) */
@@ -232,6 +259,13 @@ function supabase(url: string, key: string): Store {
       }
       return out;
     },
+    async deleteSuggestionsFor(treeId, personId) { await call(`suggestions?tree_id=eq.${encodeURIComponent(treeId)}&person_id=eq.${encodeURIComponent(personId)}`, { method: "DELETE", prefer: "return=minimal" }); },
+    async getNotice(treeId, personId) { return ((await call(`person_notices?tree_id=eq.${encodeURIComponent(treeId)}&person_id=eq.${encodeURIComponent(personId)}&select=*&limit=1`)) as NoticeRow[])[0] ?? null; },
+    async getNoticeByHash(treeId, h) { return ((await call(`person_notices?tree_id=eq.${encodeURIComponent(treeId)}&secret_hash=eq.${encodeURIComponent(h)}&select=*&limit=1`)) as NoticeRow[])[0] ?? null; },
+    async listNotices(treeId) { return (await call(`person_notices?tree_id=eq.${encodeURIComponent(treeId)}&select=*&limit=600`)) as NoticeRow[]; },
+    async putNotice(row) { await call("person_notices?on_conflict=tree_id,person_id", { method: "POST", body: JSON.stringify(row), prefer: "resolution=merge-duplicates,return=minimal" }); },
+    async patchNotice(treeId, personId, patch) { await call(`person_notices?tree_id=eq.${encodeURIComponent(treeId)}&person_id=eq.${encodeURIComponent(personId)}`, { method: "PATCH", body: JSON.stringify(patch), prefer: "return=minimal" }); },
+    async listDueNotices(before, limit = 500) { return (await call(`person_notices?sent_at=lt.${encodeURIComponent(before)}&responded_at=is.null&reminded_at=is.null&select=*&order=sent_at.asc&limit=${limit}`)) as NoticeRow[]; },
     async addFeedback(row) { await call("chat_feedback", { method: "POST", body: JSON.stringify(row), prefer: "return=minimal" }); },
     async listFeedback(limit = 40) { return (await call(`chat_feedback?select=id,at,lang,goal,user_text,bot_text,note&order=at.desc&limit=${Math.min(100, limit)}`)) as FeedbackRow[]; },
     async deleteFeedback(id) { await call(`chat_feedback?id=eq.${Math.floor(id)}`, { method: "DELETE", prefer: "return=minimal" }); },
@@ -288,7 +322,7 @@ function supabase(url: string, key: string): Store {
 function file(): Store {
   const dir = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(process.cwd(), ".data"); // DATA_DIR: keep the dev file outside the project so editing/testing never makes the dev server recompile
   const f = path.join(dir, "store.json");
-  type Db = { feedback?: FeedbackRow[]; ai_calls?: AiCall[]; stories?: Story[]; suggestions?: Suggestion[]; events?: { name: string; at: string }[]; subscribers?: Subscriber[]; trees: Record<string, TreeRow>; refs: Record<string, RefRow>; persons?: PersonRow[]; rels?: RelRow[]; consents?: ConsentRow[]; accounts?: AccountRow[]; sessions?: SessionRow[]; codes?: LoginCode[] };
+  type Db = { notices?: NoticeRow[]; feedback?: FeedbackRow[]; ai_calls?: AiCall[]; stories?: Story[]; suggestions?: Suggestion[]; events?: { name: string; at: string }[]; subscribers?: Subscriber[]; trees: Record<string, TreeRow>; refs: Record<string, RefRow>; persons?: PersonRow[]; rels?: RelRow[]; consents?: ConsentRow[]; accounts?: AccountRow[]; sessions?: SessionRow[]; codes?: LoginCode[] };
   const read = async (): Promise<Db> => { try { return JSON.parse(await fs.readFile(f, "utf8")) as Db; } catch { return { trees: {}, refs: {} }; } };
   const write = async (db: Db) => { await fs.mkdir(dir, { recursive: true }); const tmp = `${f}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`; await fs.writeFile(tmp, JSON.stringify(db)); await fs.rename(tmp, f); }; // atomic: a reader never sees half a file
   let chain: Promise<unknown> = Promise.resolve();
@@ -366,8 +400,16 @@ function file(): Store {
     listStories: (treeId, opts = {}) => lock(async () => ((await read()).stories ?? []).filter((x) => x.tree_id === treeId && (!opts.person || x.person_id === opts.person)).sort((a, b) => a.created_at.localeCompare(b.created_at)).map((x) => (opts.light ? { ...x, text: undefined, photo: undefined } : x))),
     updateStory: (treeId, id, patch) => lock(async () => { const db = await read(); const s = db.stories?.find((x) => x.tree_id === treeId && x.id === id); if (!s) return false; Object.assign(s, patch); await write(db); return true; }),
     deleteStory: (treeId, id) => lock(async () => { const db = await read(); const n = db.stories?.length ?? 0; db.stories = (db.stories ?? []).filter((x) => !(x.tree_id === treeId && x.id === id)); await write(db); return db.stories.length < n; }),
+    deleteSuggestionsFor: (treeId, personId) => lock(async () => { const db = await read(); db.suggestions = (db.suggestions ?? []).filter((x) => !(x.tree_id === treeId && x.person_id === personId)); await write(db); }),
+    getNotice: (treeId, personId) => lock(async () => ((await read()).notices ?? []).find((n) => n.tree_id === treeId && n.person_id === personId) ?? null),
+    getNoticeByHash: (treeId, h) => lock(async () => ((await read()).notices ?? []).find((n) => n.tree_id === treeId && n.secret_hash === h) ?? null),
+    listNotices: (treeId) => lock(async () => ((await read()).notices ?? []).filter((n) => n.tree_id === treeId)),
+    putNotice: (row) => lock(async () => { const db = await read(); db.notices = [...(db.notices ?? []).filter((n) => !(n.tree_id === row.tree_id && n.person_id === row.person_id)), row]; await write(db); }),
+    patchNotice: (treeId, personId, patch) => lock(async () => { const db = await read(); const n = db.notices?.find((x) => x.tree_id === treeId && x.person_id === personId); if (n) Object.assign(n, patch); await write(db); }),
+    listDueNotices: (before, limit = 500) => lock(async () => ((await read()).notices ?? []).filter((n) => n.sent_at && n.sent_at < before && !n.responded_at && !n.reminded_at).sort((a, b) => (a.sent_at ?? "").localeCompare(b.sent_at ?? "")).slice(0, limit)),
     deleteTree: (id) => lock(async () => {
       const db = await read(); if (!db.trees[id]) return false;
+      db.notices = (db.notices ?? []).filter((x) => x.tree_id !== id);
       delete db.trees[id];
       db.persons = (db.persons ?? []).filter((p) => p.tree_id !== id);
       db.rels = (db.rels ?? []).filter((r) => r.tree_id !== id);

@@ -38,8 +38,8 @@ const FATHER = ["father", "grandfather", "great-grandfather", "great-great-grand
 const MOTHER = ["mother", "grandmother", "great-grandmother", "great-great-grandmother"];
 const up = (arr: string[], g: number) => arr[g] ?? `${g - 1}x-great-${arr === FATHER ? "grandfather" : "grandmother"}`;
 
-const firstName = (p: DPerson) => (p.placeholder ? "he" : p.name_roman.split(" ")[0]);
-const nm = (p: DPerson) => (p.placeholder ? "(name not known)" : p.name_roman);
+const firstName = (p: DPerson) => (p.private ? p.name_roman : p.placeholder ? "he" : p.name_roman.split(" ")[0]);
+const nm = (p: DPerson) => (p.placeholder && !p.private ? "(name not known)" : p.name_roman);
 const who = (p: DPerson, lab: Record<string, string>) => `${p.id} = ${nm(p)} [${lab[p.id] ?? "relative"}]`;
 const flagOps = (ids: string[], flag: Flag, value: "unknown" | "skipped" | "done"): Op[] =>
   ids.map((id) => ({ op: "set_flag" as const, id, flag, value }));

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookHeart, ChevronLeft, Download, GitMerge, Globe2, MessageCircle, MessageSquareWarning, Network, Pencil, Replace, RotateCcw, Share2, Users } from "lucide-react";
+import { BookHeart, ChevronLeft, Download, GitMerge, Globe2, HeartHandshake, MessageCircle, MessageSquareWarning, Network, Pencil, Replace, RotateCcw, Share2, Users } from "lucide-react";
 import { PaagMark } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
@@ -36,6 +36,8 @@ import { useSuggestions } from "./useSuggestions";
 import { SuggestionsSheet } from "./SuggestionsSheet";
 import { useStories } from "./useStories";
 import { StoriesSheet } from "./StoriesSheet";
+import { TellSheet } from "./TellSheet";
+import { useNotices } from "./useNotices";
 import { BulkFixSheet } from "./BulkFixSheet";
 import { bulkRename, type BulkChange } from "@/lib/bulk";
 import { ChatRail, PaneDivider, FamiliesRail, usePaneLayout } from "./PaneDivider";
@@ -44,6 +46,7 @@ import { ShareSheet } from "./ShareSheet";
 /** the world outline is a large drawing, so the map is loaded only when someone opens it */
 const DiasporaMap = dynamic(() => import("./DiasporaMap").then((m) => m.DiasporaMap), { ssr: false });
 import { headsUpLine, pausedLine, pickSaveCard, saveCardText } from "@/lib/save-prompt";
+import { noticeFrom } from "@/lib/notice";
 import { useShare } from "./useShare";
 import { useAccount } from "@/components/account/useAccount";
 
@@ -144,6 +147,7 @@ export function BuildApp({ treeId }: { treeId?: string } = {}) {
   const [selected, setSelected] = useState<string>();
   const [exportOpen, setExportOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [tellOpen, setTellOpen] = useState(false);
   const [freeOpen, setFreeOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
@@ -180,6 +184,7 @@ export function BuildApp({ treeId }: { treeId?: string } = {}) {
   const sg = useSuggestions(sh.share, { qs: sh.keyQs, body: sh.keyBody }, sh.refresh);
   const [sgOpen, setSgOpen] = useState(false);
   const stories = useStories(sh.share, sh.keyQs);
+  const notices = useNotices(sh.share, sh.keyQs, family);
   /** story board: "inbox" = what is waiting for me; a person id = that person's stories */
   const [stOpen, setStOpen] = useState<"inbox" | { person: string } | null>(null);
   const [see, setSee] = useState<{ person: string; tree: string; p: string; state?: { loading?: boolean; preview?: import("@/lib/connect").Preview; error?: string } } | null>(null);
@@ -408,7 +413,7 @@ export function BuildApp({ treeId }: { treeId?: string } = {}) {
     onLater: closeSave,
     onShown: () => { if (!shownSave.current) { shownSave.current = true; track("save_card_shown", "session"); } },
   } : null;
-  const questionHelp: QuestionHelp | undefined = (() => {
+  const questionHelp0: QuestionHelp | undefined = (() => {
     const kind = goalId?.split(":")[0];
     const m = family.persons.find((p) => p.is_me);
     const g = family.persons.length ? nextGoal(family) : null;
@@ -434,6 +439,9 @@ export function BuildApp({ treeId }: { treeId?: string } = {}) {
       invite: invite(false),
     };
   })();
+  // living relatives who have not been told yet: a gentle chip under the question (only once the tree has a few people)
+  const tellChip = notices.toTell > 0 && people >= 3 && !isHelper ? { count: notices.toTell, onOpen: () => setTellOpen(true) } : undefined;
+  const questionHelp: QuestionHelp | undefined = tellChip ? { ...(questionHelp0 ?? {}), tell: tellChip } : questionHelp0;
   const matchesProps = { family, online: !!sh.share, role: sh.share?.role, connect: cx, similar: sm, discoverable: sh.discoverable, onDiscoverable: sh.setDiscoverable, activity: sh.activity, onSee: seeLinked, bridgeHref: sh.share ? (tree: string) => `/app/bridge/${sh.share!.treeId}/${tree}${sh.keyQs ? `?${sh.keyQs}` : ""}` : undefined, onOpenShare: openShare };
   const leftPane = (cls: string, phone = false) => isHelper
     ? <HelperPane className={cls} name={sh.share?.memberName} onOpenShare={openShare} ownTreeHref={inAccount ? "/app" : undefined} />
@@ -460,6 +468,7 @@ export function BuildApp({ treeId }: { treeId?: string } = {}) {
           <>
           {stories.total > 0 && <Button size="sm" variant="outline" onClick={() => setStOpen("inbox")} aria-label={`${stories.total} stories waiting for you`} className="relative"><BookHeart /> <span className="hidden sm:inline">Stories</span><span className="ml-0.5 rounded-full bg-terracotta px-1.5 text-xs font-semibold text-white">{stories.total}</span></Button>}
           {sg.list.length > 0 && <Button size="sm" variant="outline" onClick={() => setSgOpen(true)} aria-label={`${sg.list.length} suggested corrections`} className="relative"><MessageSquareWarning /> <span className="hidden sm:inline">Corrections</span><span className="ml-0.5 rounded-full bg-terracotta px-1.5 text-xs font-semibold text-white">{sg.list.length}</span></Button>}
+          {people > 1 && notices.people.length > 0 && <Button size="sm" variant="outline" onClick={() => setTellOpen(true)} aria-label="Tell your relatives" className="relative hidden lg:inline-flex"><HeartHandshake /> Tell relatives{notices.toTell > 0 && <span className="ml-0.5 rounded-full bg-terracotta px-1.5 text-xs font-semibold text-white">{notices.toTell}</span>}</Button>}
           {people > 0 && <Button size="sm" variant="outline" onClick={() => { setInviteFor(undefined); setShareOpen(true); }} aria-label="Share"><Share2 /> <span className="hidden sm:inline">Share</span></Button>}
           {people > 0 && !isHelper && <Button size="sm" variant="outline" onClick={() => setBulkOpen(true)} aria-label="Fix a spelling everywhere" className="hidden lg:inline-flex"><Replace /> Fix spelling</Button>}
           {people > 1 && <Button size="sm" variant="outline" onClick={() => setMapOpen(true)} aria-label="Where we are today: a map of where the family lives" className="hidden md:inline-flex"><Globe2 /> Map</Button>}
@@ -476,7 +485,7 @@ export function BuildApp({ treeId }: { treeId?: string } = {}) {
                 ))}
               </div>
             )}
-            <HeaderMenu lang={lang} corrections={sg.list.length} onCorrections={() => setSgOpen(true)} stories={stories.total} onStories={() => setStOpen("inbox")} onShare={people > 0 ? openShare : undefined} onPdf={data ? () => setExportOpen(true) : undefined} onMap={people > 1 ? () => setMapOpen(true) : undefined} onBulk={people > 0 && !isHelper ? () => setBulkOpen(true) : undefined} onReset={!isHelper && !inAccount ? () => setResetOpen(true) : undefined} />
+            <HeaderMenu lang={lang} corrections={sg.list.length} onCorrections={() => setSgOpen(true)} stories={stories.total} onStories={() => setStOpen("inbox")} tell={notices.toTell} onTell={people > 1 && notices.people.length > 0 ? () => setTellOpen(true) : undefined} onShare={people > 0 ? openShare : undefined} onPdf={data ? () => setExportOpen(true) : undefined} onMap={people > 1 ? () => setMapOpen(true) : undefined} onBulk={people > 0 && !isHelper ? () => setBulkOpen(true) : undefined} onReset={!isHelper && !inAccount ? () => setResetOpen(true) : undefined} />
           </>
         )}
       </header>
@@ -529,6 +538,7 @@ export function BuildApp({ treeId }: { treeId?: string } = {}) {
         onDeleteOnline={async () => { await sh.deleteOnline(); if (inAccount) router.replace("/app"); }}
         onLeaveTree={async () => { await sh.leaveTree(); router.replace("/app"); }}
         viewUrl={sh.viewUrl} viewUrlFull={sh.viewUrlFull} viewOff={sh.viewOff} onViewLink={sh.viewLink} viewPass={sh.viewPass} onViewPass={sh.share?.role === "owner" ? sh.setViewPass : undefined} discoverable={sh.discoverable} onDiscoverable={sh.share?.role === "owner" ? sh.setDiscoverable : undefined} signInHref={auth.enabled && !sh.share ? "/app" : undefined} ownerName={family.persons.find((p) => p.is_me)?.name_roman ?? sh.share?.memberName} />
+      <TellSheet open={tellOpen} onClose={() => setTellOpen(false)} lang={lang} notices={notices} saveHref={saveHref} from={noticeFrom(family)} />
       <BulkFixSheet open={bulkOpen} onClose={() => setBulkOpen(false)} family={family} lang={lang} onApply={applyBulk} />
       <StoriesSheet open={stOpen !== null} onClose={() => setStOpen(null)} family={family} share={sh.share} qs={sh.keyQs} body={sh.keyBody} personId={stOpen && stOpen !== "inbox" ? stOpen.person : undefined} onChanged={stories.reload} />
       <SuggestionsSheet open={sgOpen} onClose={() => setSgOpen(false)} family={family} sg={sg} onEdit={(id) => { setRelFor(undefined); setSelected(id); }} />

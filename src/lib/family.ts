@@ -48,6 +48,8 @@ export interface DPerson {
   is_me?: boolean;
   /** true when the user doesn't know the name; shown as an empty card */
   placeholder?: boolean;
+  /** a living relative asked to be removed: the card stays (so the family structure is right) as "Private person N" with nothing else on it. Set by the server only. */
+  private?: boolean;
   flags: Partial<Record<Flag, FlagVal>>;
 }
 
@@ -161,7 +163,7 @@ export function fillStock(f: DFamily): { family: DFamily; filled: number } {
   let filled = 0;
   for (const { id, from } of order) {
     const to = n.get(id), src = from ? n.get(from) : undefined;
-    if (!to || !src) continue;
+    if (!to || !src || to.private) continue;
     if (!to.gotra && src.gotra) { to.gotra = { ...src.gotra }; filled++; }
     if (!to.mool && src.mool) { to.mool = { ...src.mool }; filled++; }
   }
@@ -185,6 +187,7 @@ function ensureFather(f: DFamily, anchor: DPerson): DPerson[] {
 }
 
 function setFields(p: DPerson, s: PersonFields) {
+  if (p.private) return; // a private card carries nothing: its owner asked for that
   if (s.name_roman !== undefined) p.name_roman = clean(s.name_roman);
   if (s.name_dev !== undefined) p.name_dev = clean(s.name_dev) || undefined;
   if (s.nickname !== undefined) p.nickname = clean(s.nickname).slice(0, 40) || undefined;
@@ -513,8 +516,8 @@ export function toFamilyData(raw: DFamily): FamilyData | null {
   if (!m) return null;
   const persons: Person[] = f.persons.map((p) => ({
     person_id: p.id,
-    name_roman: p.placeholder ? "Name not known" : p.name_roman,
-    name_devanagari: p.placeholder ? undefined : p.name_dev,
+    name_roman: p.private ? p.name_roman : p.placeholder ? "Name not known" : p.name_roman,
+    name_devanagari: p.private ? p.name_dev : p.placeholder ? undefined : p.name_dev,
     nickname: p.placeholder ? undefined : p.nickname,
     gender: p.gender ?? "male",
     dob: p.birth,

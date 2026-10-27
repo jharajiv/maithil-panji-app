@@ -55,7 +55,7 @@ export function TreeMenu({ family, menu, onClose, onChat, onEdit, onChange }: {
     <div className="fixed inset-0 z-50" onPointerDown={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }}>
       <div ref={ref} role="menu" aria-label={`About ${p.name_roman}`} style={pos} onPointerDown={(e) => e.stopPropagation()}
         className="fixed w-72 max-w-[calc(100vw-16px)] overflow-hidden rounded-xl border bg-card py-1 shadow-xl">
-        <p className="truncate border-b px-4 pb-2 pt-2 text-sm font-semibold">{p.placeholder ? "Name not known" : p.name_roman}</p>
+        <p className="truncate border-b px-4 pb-2 pt-2 text-sm font-semibold">{p.placeholder && !p.private ? "Name not known" : p.name_roman}</p>
         {choices.length > 0 && <p className="px-4 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Continue the chat about {p.name_roman.split(" ")[0]}</p>}
         {choices.map((c) => (
           <button key={c.kind} role="menuitem" type="button" className={item} onClick={() => { if (!armed()) return; onClose(); onChat(c.kind, menu.id); }}><MessageCircle className="size-4 shrink-0 text-primary" /> {c.label}</button>

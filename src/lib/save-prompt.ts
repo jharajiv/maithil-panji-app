@@ -33,8 +33,8 @@ export interface SaveText { title: string; body: string; cta: string; later: str
 
 /** what a saved tree can do that a tree on one phone cannot */
 export const SAVE_PERKS = {
-  en: ["Open it on any phone, and never lose it", "Invite relatives on WhatsApp to add their own branches", "Get birthday reminders for the family", "Add photos and memories to each person", "Connect with other Maithil families and see where everyone lives", "Download a PDF with a QR code", `AI helper for trees of more than ${AI_FREE_PEOPLE} people`],
-  hi: ["किसी भी फ़ोन पर खोलिए — कभी खोएगी नहीं", "WhatsApp पर रिश्तेदारों को बुलाइए, वे अपनी शाखा जोड़ेंगे", "परिवार के जन्मदिन की याद पाइए", "हर व्यक्ति के साथ फ़ोटो और यादें जोड़िए", "दूसरे मैथिल परिवारों से जुड़िए और देखिए सब कहाँ रहते हैं", "QR कोड वाली PDF डाउनलोड कीजिए", `${AI_FREE_PEOPLE} से अधिक लोगों की वंशावली के लिए AI सहायक`],
+  en: ["Open it on any phone, and never lose it", "Invite relatives on WhatsApp to add their own branches", "Tell living relatives they are in the tree, so they can check their details", "Get birthday reminders for the family", "Add photos and memories to each person", "Connect with other Maithil families and see where everyone lives", "Download a PDF with a QR code", `AI helper for trees of more than ${AI_FREE_PEOPLE} people`],
+  hi: ["किसी भी फ़ोन पर खोलिए — कभी खोएगी नहीं", "WhatsApp पर रिश्तेदारों को बुलाइए, वे अपनी शाखा जोड़ेंगे", "जीवित रिश्तेदारों को बताइए कि वे वंशावली में हैं, ताकि वे अपनी जानकारी देख लें", "परिवार के जन्मदिन की याद पाइए", "हर व्यक्ति के साथ फ़ोटो और यादें जोड़िए", "दूसरे मैथिल परिवारों से जुड़िए और देखिए सब कहाँ रहते हैं", "QR कोड वाली PDF डाउनलोड कीजिए", `${AI_FREE_PEOPLE} से अधिक लोगों की वंशावली के लिए AI सहायक`],
 } as const;
 /** the reminders that show the list (the first and the second: that is when people decide) */
 const withPerks = (lang: Lang, t: SaveText, n: number): SaveText => ({ ...t, perks: SAVE_PERKS[lang].slice(0, n) });

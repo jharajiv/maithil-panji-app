@@ -172,6 +172,15 @@ export const FAQ: Faq[] = [
     m: [/correct|edit|fix|wrong|mistake|undo|delete|remove|change (?:the|a|my|his|her)|galti|ghalat|सुधार|ग़लत|गलत|बदल|हटा|मिटा/i],
   },
   {
+    id: "added-to-tree", group: "privacy",
+    q: { en: "A relative added me to their tree. What can I do?", hi: "किसी रिश्तेदार ने मुझे अपनी वंशावली में जोड़ा है। मैं क्या कर सकता/सकती हूँ?" },
+    a: {
+      en: "Open the personal link in the message you were sent. It shows what is recorded about you, and you can confirm it, correct it, or ask for it to be removed. If you ask for removal, your details are hidden at once and your card stays only as “Private person”, so the rest of the family tree is not broken. You do not need to reply if you are comfortable with it. If not, you can correct it or remove your details from the same link, any time.",
+      hi: "आपको जो संदेश मिला है उसका निजी लिंक खोलिए। उसमें दिखता है कि आपके बारे में क्या लिखा है; आप उसे सही मान सकते हैं, ठीक कर सकते हैं, या हटवा सकते हैं। हटवाने पर आपकी जानकारी तुरंत छिप जाती है और आपका कार्ड सिर्फ़ “निजी व्यक्ति” बनकर रहता है, ताकि बाक़ी वंशावली न बिगड़े। अगर आपको कोई दिक़्क़त नहीं है तो जवाब देने की ज़रूरत नहीं है। नहीं तो उसी लिंक से आप कभी भी सुधार सकते हैं या अपनी जानकारी हटा सकते हैं।",
+    },
+    m: [/added me|put me in|i am in (?:a |someone|their|his|her)|my name (?:is|was) (?:added|in)|remove my (?:name|detail|info)|delete my (?:name|detail|info)|मुझे .{0,20}जोड़ा|मेरा नाम .{0,20}(?:हटा|मिटा)/i],
+  },
+  {
     id: "share", group: "app",
     q: { en: "How do I invite relatives or show the tree to family?", hi: "रिश्तेदारों को कैसे बुलाऊँ या वंशावली परिवार को कैसे दिखाऊँ?" },
     a: {

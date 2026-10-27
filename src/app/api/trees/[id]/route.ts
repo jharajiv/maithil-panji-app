@@ -5,6 +5,7 @@ import { accessFor, currentAccount, publicMember } from "@/lib/auth";
 import { clientIp, limited } from "@/lib/ratelimit";
 import { viewKey, viewPassOf, viewState } from "@/lib/view";
 import { keepLinks } from "@/lib/connect-server";
+import { keepPrivate } from "@/lib/private";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
@@ -48,6 +49,7 @@ export async function PUT(req: Request, { params }: Ctx) {
   const family = sanitizeFamily(body.family, { stored: true });
   if (!family || !family.persons.length) return NextResponse.json({ error: "Bad request" }, { status: 400 });
   keepLinks(family, row.family); // links to other trees are written by the server only
+  keepPrivate(family, row.family); // a relative who asked to be removed stays removed: only the server can make a card private or change one
   const baseRev = Number(body.baseRev);
   if (baseRev !== row.rev) return NextResponse.json({ conflict: true, rev: row.rev, family: row.family }, { status: 409 });
   const saved = await store.updateTree(id, baseRev, { family, ...treeMeta(family) }, true);

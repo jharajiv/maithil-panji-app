@@ -8,7 +8,7 @@ import { ConsentChoice } from "@/components/ConsentChoice";
 
 export const metadata: Metadata = withSocial({ title: "Privacy — PAAG Foundation", description: "What PAAG Foundation keeps, who can see it, and how to have it removed.", alternates: { canonical: "/privacy" } }, "/privacy");
 
-const UPDATED = "20 October 2026";
+const UPDATED = "27 October 2026";
 const contact = process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim();
 
 function H({ children }: { children: React.ReactNode }) { return <h2 className="font-display mt-9 text-xl font-semibold text-indigo">{children}</h2>; }
@@ -34,6 +34,7 @@ export default function Privacy() {
             <li>समाचार-पत्र (newsletter) तभी आता है जब आप खुद नाम लिखवाएँ और ईमेल में दिए लिंक से पक्का करें। हर ईमेल में “सदस्यता छोड़ें” का लिंक रहता है।</li>
             <li>सार्वजनिक पन्नों पर एक छोटा सवाल आ सकता है कि क्या हम Google Analytics से विज़िट गिन सकते हैं। “ठीक है” दबाने पर ही गिनती होती है; आपका नाम, ईमेल या वंशावली Google को कभी नहीं जाती। बाद में यहीं नीचे अपना चुनाव बदल सकते हैं।</li>
             <li>चैट में हम सिर्फ़ गिनती रखते हैं: कौन-सा सवाल पूछा गया, कितनी बार चैट समझ नहीं पाई, 👍/👎 कितनी बार दबे। आपके शब्द, नाम या वंशावली इसमें नहीं होते। 👎 दबाने के बाद, सिर्फ़ आपकी हाँ पर, वही एक संदेश और उसका जवाब हमारी टीम को जाता है; टीम उसे सुधार के बाद मिटा देती है।</li>
+            <li>अगर आप किसी जीवित रिश्तेदार को वंशावली में जोड़ते हैं, तो आप उन्हें अपनी ओर से WhatsApp संदेश भेज सकते हैं। संदेश के निजी लिंक से वे देख सकते हैं कि क्या लिखा है, और उसे ठीक कर सकते हैं या हटवा सकते हैं। जवाब देना ज़रूरी नहीं है; जवाब न मिलने पर जानकारी वैसी ही रहती है जैसी वंशावली बनाने वाले ने लिखी थी। वे जब चाहें उसी लिंक से सुधार या हटा सकते हैं। हटाने पर वह कार्ड “निजी व्यक्ति” बनकर रहता है: नाम और सारी जानकारी मिट जाती है, सिर्फ़ परिवार का ढाँचा बना रहता है।</li>
             <li>आपकी वंशावली और खाते की जानकारी भारत (मुंबई) के डेटा सेंटर में रखी जाती है। सिर्फ़ चैट सहायक आपके उत्तर समझने के लिए एक AI सेवा (विदेश में) को भेजता है।</li>
             <li>आप चाहें तो परिवार के जन्मदिन की याद ईमेल से पा सकते हैं। यह तभी शुरू होता है जब आप खुद चालू करें, और ईमेल सिर्फ़ आपको जाता है।</li>
             <li>आप जब चाहें अपनी ऑनलाइन वंशावली मिटा सकते हैं (Share → “Delete online copy”)।</li>
@@ -64,6 +65,7 @@ export default function Privacy() {
           <li><strong>Birthday reminders</strong> — only if you switch them on: that choice (on or off, and how early), the date you switched them on, and a short list of which reminders were already sent. Birth dates come from your own tree.</li>
           <li><strong>Simple usage counts</strong> — we count how often the sample tree is opened, trees are started and saved, PDFs are downloaded, share buttons are used, corrections are suggested, women are linked, owners are put in touch, and people sign in with Google. Each count is only a name and a time: no name, no tree, no IP address, no cookie.</li>
           <li><strong>Chat counts and feedback</strong> — for each chat answer we count only the kind of question that was reached or skipped, whether the chat understood, whether a typed instruction was carried out, and how often 👍 or 👎 was pressed. These counts hold no words, no name, no tree and no way to tell who you are. If you press 👎, you are asked whether to send that one exchange (your message, the chat’s answer and an optional note) to our team so we can fix it. Nothing is sent unless you press “Send it”; your tree is never part of it, but the message may contain a name if you typed one. We read it, learn from it and delete it.</li>
+          <li><strong>Notes to living relatives</strong> — only if the person who built a tree sends one. We keep a small record that a note was sent for one person in that tree, when, when the link was opened, and what the relative answered (confirmed, corrected or removed). The record holds no name, no phone number and no other detail. The link itself is stored only in scrambled form.</li>
           <li><strong>Roughly where you are</strong> — the country your connection comes from, used only to suggest a sensible contribution amount. It is not stored.</li>
         </L>
 
@@ -100,6 +102,15 @@ export default function Privacy() {
           <li><strong>Show your tree (view-only link).</strong> Anyone who has the link can look at the tree. They cannot edit it, download it, or see phone numbers or private notes. By default, living relatives appear by first name only; their birth dates, villages and photos stay hidden, and people not recorded as having passed away are treated as living. You can choose “show full details” instead, but then everything entered about living relatives is visible to anyone who gets the link — including if it is forwarded.</li>
         </L>
         <P>When a link is pasted into WhatsApp, Facebook or similar apps, a preview picture appears. It shows the family name, the number of people and generations, and the gotra and mool — never a living person’s name. A printed QR code on a downloaded tree opens the same protected view-only page. Anyone can take a screenshot of what they can see, so please share only with people you are comfortable with.</P>
+
+        <H>Living relatives named in someone’s tree</H>
+        <P>When a person adds a living relative to a tree, they can send that relative a personal message (on WhatsApp, from their own phone). The message carries a private link. We do not send it and we never see the relative’s phone number.</P>
+        <L>
+          <li>The link opens a page, with no sign-in, showing what is recorded about that person: name, birth date, place, gotra and mool. They can confirm it, correct it, or ask for it to be removed.</li>
+          <li>The message is an awareness note: it says no reply is needed if all is well, and that the relative can correct or remove the entry at any time with the same link. If the relative does not reply, the entry stays as the creator wrote it. We record that as “told, no reply yet”, never as “confirmed”. One gentle reminder goes to the person who built the tree after a week; the relative is not chased.</li>
+          <li>If a relative asks for removal, the details are hidden at once. The card stays in the tree as “Private person” so that the family structure stays correct, but the name, nickname, birth date, place, photos, notes, stories and every other detail are deleted, and the name is also removed from other people’s notes. The person who built the tree is told that a card was made private, without the name.</li>
+          <li>Copies on devices that have not yet synced, and older automatic backups, may still hold the earlier details until they are updated or deleted under our retention routine. To have a record fully removed, write to us.</li>
+        </L>
 
         <H>Suggested corrections</H>
         <P>Anyone who opens a view-only link can tap a person and suggest a correction. What they type (what is wrong, what it should be, an optional note, and an optional name) is kept for you and your helpers until one of you applies or dismisses it. Nothing in your tree changes by itself. Please do not add phone numbers or web links to a suggestion; they are not accepted.</P>

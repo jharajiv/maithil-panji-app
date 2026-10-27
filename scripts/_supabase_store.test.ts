@@ -46,9 +46,22 @@ import { getStore, newAccountId, newTreeId, treeMeta } from "../src/lib/store";
   assert.deepEqual(fb.map((f) => f.user_text), ["second", "first"]); assert.equal(fb[0]!.note, "n"); assert.ok(fb[0]!.id > fb[1]!.id && !Number.isNaN(Date.parse(fb[0]!.at)));
   await s.deleteFeedback(fb[0]!.id);
   assert.deepEqual((await s.listFeedback(40)).map((f) => f.user_text), ["first"]);
+  // notices to living relatives: stored without any personal detail, replaced when the creator makes a new link, found by the link's hash
+  const n0 = { id: "n1", tree_id: "t-notice", person_id: "p4", secret_hash: "h1", by_name: "Rohan", created_at: new Date().toISOString(), sent_at: new Date(Date.now() - 9 * 86_400_000).toISOString() };
+  await s.putNotice(n0);
+  assert.equal((await s.getNotice("t-notice", "p4"))?.secret_hash, "h1"); assert.equal((await s.getNoticeByHash("t-notice", "h1"))?.person_id, "p4");
+  assert.equal(await s.getNoticeByHash("t-notice", "nope"), null);
+  assert.equal((await s.listDueNotices(new Date(Date.now() - 7 * 86_400_000).toISOString())).length, 1, "told 9 days ago, no answer, not reminded");
+  await s.patchNotice("t-notice", "p4", { reminded_at: new Date().toISOString() });
+  assert.equal((await s.listDueNotices(new Date(Date.now() - 7 * 86_400_000).toISOString())).length, 0, "reminded once only");
+  await s.putNotice({ ...n0, secret_hash: "h2", sent_at: undefined, reminded_at: undefined });
+  assert.equal(await s.getNoticeByHash("t-notice", "h1"), null, "the old link stops working"); assert.equal((await s.listNotices("t-notice")).length, 1);
+  await s.patchNotice("t-notice", "p4", { response: "removed", responded_at: new Date().toISOString() });
+  assert.equal((await s.getNotice("t-notice", "p4"))?.response, "removed");
+  await s.deleteSuggestionsFor("t-notice", "p4");
   // the database check names the tables the mock does not have (and none that it has)
   const missing = (await s.missingTables()).map((m) => m.table);
-  assert.ok(missing.includes("newsletter") && missing.includes("suggestions"), `missing: ${missing}`);
-  for (const have of ["trees", "ai_calls", "chat_feedback", "custom_refs", "events"]) assert.ok(!missing.includes(have), `${have} is there`);
+  assert.ok(missing.includes("newsletter"), `missing: ${missing}`);
+  for (const have of ["trees", "ai_calls", "chat_feedback", "custom_refs", "events", "person_notices"]) assert.ok(!missing.includes(have), `${have} is there`);
   console.log("supabase adapter OK");
 })().catch((e) => { console.error(e); process.exit(1); });

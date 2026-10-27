@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Camera, CloudUpload, CornerUpLeft, ExternalLink, Loader2, MessageCircle, Mic, MicOff, Send, Share2, ThumbsDown, ThumbsUp, Undo2, X } from "lucide-react";
+import { Camera, CloudUpload, CornerUpLeft, ExternalLink, HeartHandshake, Loader2, MessageCircle, Mic, MicOff, Send, Share2, ThumbsDown, ThumbsUp, Undo2, X } from "lucide-react";
 import { DATE_PLACEHOLDER, DATE_PLACEHOLDER_HI, GOTRA_SOURCES, HINT, HINT_HI } from "@/lib/help";
 import type { SugSet } from "@/lib/chips";
 import type { Bundle, HAnswer } from "@/lib/household";
@@ -138,6 +138,8 @@ export interface QuestionHelp {
   household?: { bundle: Bundle; onSubmit: (answers: HAnswer[]) => void };
   /** offer to bring in a relative: when several answers are still missing, and when the tree is complete */
   invite?: { done: boolean; onOpen: () => void };
+  /** living relatives who have not been told they are in the tree yet */
+  tell?: { count: number; onOpen: () => void };
 }
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -317,9 +319,10 @@ export function ChatPane({ messages, busy, onSend, section, mode, className, rep
           ))}
         </div>
       )}
-      {!card && free && last?.role === "assistant" && (help?.askUrl || (help?.onLater && quick.length === 0) || (help?.invite && !showSave) || canUndo) && (
+      {!card && free && last?.role === "assistant" && (help?.askUrl || (help?.onLater && quick.length === 0) || (help?.invite && !showSave) || (help?.tell && !showSave) || canUndo) && (
         <div className="flex flex-wrap gap-2">
           {hp.invite && !showSave && <button type="button" onClick={hp.invite.onOpen} className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/5 px-3 py-1.5 text-sm font-medium text-primary"><Share2 className="size-4" /> {hp.invite.done ? tr(lang, "Share with your family") : tr(lang, "Invite a relative to help")}</button>}
+          {hp.tell && !showSave && <button type="button" onClick={hp.tell.onOpen} className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/5 px-3 py-1.5 text-sm font-medium text-primary"><HeartHandshake className="size-4" /> {lang === "hi" ? `रिश्तेदारों को बताइए (${hp.tell.count})` : `Tell your relatives (${hp.tell.count})`}</button>}
           {hp.askUrl && <a href={hp.askUrl} target="_blank" rel="noopener noreferrer" className={chip}><MessageCircle className="size-4" /> {tr(lang, "Ask a relative on WhatsApp")}</a>}
           {hp.onLater && quick.length === 0 && <button type="button" onClick={hp.onLater} className={chip}>{tr(lang, "Answer later")}</button>}
           {canUndo && <button type="button" onClick={onUndo} className={chip}><Undo2 className="size-4" /> {tr(lang, "Undo my last answer")}</button>}

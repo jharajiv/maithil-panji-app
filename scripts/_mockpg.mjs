@@ -1,6 +1,6 @@
 // Minimal PostgREST look-alike (tables: trees, custom_refs) to exercise the Supabase adapter without a real project.
 import http from "node:http";
-const events = []; const trees = new Map(); const refs = new Map(); const persons = new Map(); let rels = []; const consents = []; const accounts = new Map(); const stories = new Map(); const aiCalls = []; const feedback = []; const sessions = new Map(); const codes = new Map();
+const events = []; const trees = new Map(); const refs = new Map(); const persons = new Map(); let rels = []; const consents = []; const accounts = new Map(); const stories = new Map(); const aiCalls = []; const feedback = []; const notices = new Map(); const sugg = []; const sessions = new Map(); const codes = new Map();
 const srv = http.createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
   const chunks = []; for await (const c of req) chunks.push(c);
@@ -67,6 +67,24 @@ const srv = http.createServer(async (req, res) => {
     if (req.method === "POST") { feedback.push({ id: feedback.length + 1, at: new Date().toISOString(), ...body }); return send(201); }
     if (req.method === "DELETE") { const id = +(u.searchParams.get("id") ?? "").replace(/^eq\./, ""); const i = feedback.findIndex((x) => x.id === id); if (i >= 0) feedback.splice(i, 1); return send(204); }
     return send(200, [...feedback].reverse());
+  }
+  if (u.pathname === "/rest/v1/person_notices") {
+    const key = (r) => r.tree_id + "|" + r.person_id;
+    if (req.method === "POST") { notices.set(key(body), { ...(notices.get(key(body)) ?? {}), ...body }); return send(201); }
+    const strip = (v) => v?.replace(/^eq\./, "");
+    let rows = [...notices.values()];
+    if (eq("tree_id")) rows = rows.filter((r) => r.tree_id === eq("tree_id"));
+    if (eq("person_id")) rows = rows.filter((r) => r.person_id === eq("person_id"));
+    if (eq("secret_hash")) rows = rows.filter((r) => r.secret_hash === eq("secret_hash"));
+    if (u.searchParams.get("sent_at")) { const b = u.searchParams.get("sent_at").replace(/^lt\./, ""); rows = rows.filter((r) => r.sent_at && r.sent_at < b && !r.responded_at && !r.reminded_at); }
+    void strip;
+    if (req.method === "PATCH") { for (const r of rows) Object.assign(r, body); return send(204); }
+    return send(200, rows);
+  }
+  if (u.pathname === "/rest/v1/suggestions") {
+    if (req.method === "POST") { sugg.push(body); return send(201); }
+    if (req.method === "DELETE") { for (let i = sugg.length - 1; i >= 0; i--) if (sugg[i].tree_id === eq("tree_id") && sugg[i].person_id === eq("person_id")) sugg.splice(i, 1); return send(204); }
+    return send(200, sugg.filter((x) => x.tree_id === eq("tree_id")));
   }
   if (u.pathname === "/rest/v1/consents" && req.method === "POST") { consents.push(body); return send(201); }
   if (u.pathname === "/rest/v1/custom_refs") {
