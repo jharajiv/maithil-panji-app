@@ -20,9 +20,9 @@ export const maxDuration = 60;
 /** after this many seconds the AI is given up on and the simple questions answer instead, so the person always gets an answer (the host cuts the request off at maxDuration) */
 const AI_BUDGET_MS = 50_000;
 
-const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-4-5";
+const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-6";
 /** the smaller model that only READS names out of an answer (about a third of the price); set it to the main model to switch this off */
-const LIGHT_MODEL = process.env.ANTHROPIC_MODEL_LIGHT || "claude-haiku-4-5";
+const LIGHT_MODEL = process.env.ANTHROPIC_MODEL_LIGHT || "claude-sonnet-5-6";
 const hasKey = () => !!process.env.ANTHROPIC_API_KEY;
 
 /** user-added gotras/mools (see lookup.ts) — refreshed at most once a minute per server instance */
