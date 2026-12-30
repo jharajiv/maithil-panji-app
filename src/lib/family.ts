@@ -30,6 +30,8 @@ export interface DPerson {
   name_dev?: string;
   /** the name the family actually uses at home (ḍāk nām / pet name), when it differs from the formal name used in documents */
   nickname?: string;
+  /** honorific prefix such as श्री, श्रीमती, पं. shown with the name but not stored inside it */
+  honorific?: string;
   gender?: Gender;
   birth?: string; // "1958" or "1958-03-14"
   status?: "living" | "deceased";
@@ -37,6 +39,10 @@ export interface DPerson {
   place?: string; // village / city
   gotra?: PanjiRef;
   mool?: PanjiRef;
+  /** academic qualifications, as a free-form string, e.g. "B.Sc., LL.B., BTC" */
+  education?: string;
+  /** occupation / profession, e.g. "Advocate", "Engineer", "Pandit" */
+  profession?: string;
   photo?: string; // data URL (Day 2, local) → storage URL (Day 3)
   notes?: string;
   /** a sister's or daughter's husband, kept as one short note ("Rajesh Jha, Darbhanga") — his own family is recorded on his chart */
@@ -57,10 +63,29 @@ export interface PersonLink { tree: string; person: string; title?: string; at: 
 
 export interface DRel { type: "parent_of" | "spouse_of"; a: string; b: string }
 
+/**
+ * Family-wide context carried once per tree (community, secondary gotra, migration story, etc.).
+ * None of these are per-person; they describe the family as a whole.
+ */
+export interface FamilyMeta {
+  /** normalized community name — "Maithil Brahmin", "Karna Kayastha". Variants (Mithilavasi Brahmin, Mithilawasi …) are canonicalized to this. */
+  community?: string;
+  /** the exact spelling the user gave us, kept alongside the normalized value */
+  community_as_stated?: string;
+  /** secondary village-based clan some Maithil diaspora sub-groups carry alongside the Vedic Rishi gotra */
+  khera_gotra?: PanjiRef;
+  /** richer description of the ancestral area beyond just the mool village, e.g. "Mithiladham, Jajwade" */
+  ancestral_region?: string;
+  /** one-line story of where the family came from and where they live now */
+  migration_note?: string;
+}
+
 export interface DFamily {
   persons: DPerson[];
   rels: DRel[];
   next: number;
+  /** optional family-wide context; absent on brand-new trees */
+  meta?: FamilyMeta;
 }
 
 export const emptyFamily = (): DFamily => ({ persons: [], rels: [], next: 1 });
@@ -76,7 +101,7 @@ export type RelationSpec = {
 };
 
 export type PersonFields = Partial<
-  Pick<DPerson, "name_roman" | "name_dev" | "nickname" | "gender" | "birth" | "status" | "death" | "place" | "notes" | "married_to">
+  Pick<DPerson, "name_roman" | "name_dev" | "nickname" | "honorific" | "gender" | "birth" | "status" | "death" | "place" | "notes" | "married_to" | "education" | "profession">
 > & { gotra?: PanjiRef | null; mool?: PanjiRef | null; /** client-only (never from the AI) */ photo?: string | null; whatsapp?: string | null };
 
 export type Op =
@@ -191,6 +216,7 @@ function setFields(p: DPerson, s: PersonFields) {
   if (s.name_roman !== undefined) p.name_roman = clean(s.name_roman);
   if (s.name_dev !== undefined) p.name_dev = clean(s.name_dev) || undefined;
   if (s.nickname !== undefined) p.nickname = clean(s.nickname).slice(0, 40) || undefined;
+  if (s.honorific !== undefined) p.honorific = clean(s.honorific).slice(0, 20) || undefined;
   if (s.gender) p.gender = s.gender;
   if (s.birth !== undefined) p.birth = clean(s.birth) || undefined;
   if (s.death !== undefined) p.death = clean(s.death) || undefined;
@@ -199,6 +225,8 @@ function setFields(p: DPerson, s: PersonFields) {
   if (s.place !== undefined) p.place = clean(s.place) || undefined;
   if (s.notes !== undefined) p.notes = clean(s.notes) || undefined;
   if (s.married_to !== undefined) p.married_to = clean(s.married_to).slice(0, 120) || undefined;
+  if (s.education !== undefined) p.education = clean(s.education).slice(0, 200) || undefined;
+  if (s.profession !== undefined) p.profession = clean(s.profession).slice(0, 120) || undefined;
   if (s.gotra !== undefined) p.gotra = s.gotra ?? undefined;
   if (s.mool !== undefined) p.mool = s.mool ?? undefined;
   if (s.photo !== undefined) p.photo = s.photo ?? undefined;

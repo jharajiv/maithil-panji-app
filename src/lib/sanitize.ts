@@ -1,4 +1,4 @@
-import type { DFamily, DPerson, DRel, PanjiRef, PersonLink } from "./family";
+import type { DFamily, DPerson, DRel, FamilyMeta, PanjiRef, PersonLink } from "./family";
 
 const s = (v: unknown, n = 120) => (typeof v === "string" ? v.slice(0, n) : undefined);
 const photo = (v: unknown) => (typeof v === "string" && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= 120_000 ? v : undefined);
@@ -38,9 +38,11 @@ export function sanitizeFamily(raw: unknown, opts: { stored?: boolean } = {}): D
     }
     persons.push({
       id, name_roman: s(o.name_roman, 80) ?? "", name_dev: s(o.name_dev, 80), nickname: s(o.nickname, 40),
+      honorific: s(o.honorific, 20),
       gender: o.gender === "male" || o.gender === "female" || o.gender === "other" ? o.gender : undefined,
       birth: s(o.birth, 10), death: s(o.death, 10), status: o.status === "living" || o.status === "deceased" ? o.status : undefined,
-      place: s(o.place, 120), notes: s(o.notes, 200), married_to: s(o.married_to, 120),
+      place: s(o.place, 120), notes: s(o.notes, 2000), married_to: s(o.married_to, 120),
+      education: s(o.education, 200), profession: s(o.profession, 120),
       gotra: ref(o.gotra), mool: ref(o.mool),
       photo: opts.stored ? photo(o.photo) : undefined,
       whatsapp: opts.stored && typeof o.whatsapp === "string" && /^\+\d{6,15}$/.test(o.whatsapp) ? o.whatsapp : undefined,
@@ -55,5 +57,21 @@ export function sanitizeFamily(raw: unknown, opts: { stored?: boolean } = {}): D
     if ((o?.type === "parent_of" || o?.type === "spouse_of") && typeof o.a === "string" && typeof o.b === "string" && ids.has(o.a) && ids.has(o.b)) rels.push({ type: o.type, a: o.a, b: o.b });
   }
   const next = typeof r.next === "number" && Number.isFinite(r.next) ? Math.min(Math.max(1, Math.floor(r.next)), 100000) : persons.length + 1;
-  return { persons, rels, next };
+  let meta: FamilyMeta | undefined;
+  if (r.meta && typeof r.meta === "object") {
+    const m = r.meta as Record<string, unknown>;
+    const out: FamilyMeta = {};
+    const community = s(m.community, 80);
+    const community_as_stated = s(m.community_as_stated, 80);
+    const khera = ref(m.khera_gotra);
+    const ancestral_region = s(m.ancestral_region, 160);
+    const migration_note = s(m.migration_note, 300);
+    if (community) out.community = community;
+    if (community_as_stated) out.community_as_stated = community_as_stated;
+    if (khera) out.khera_gotra = khera;
+    if (ancestral_region) out.ancestral_region = ancestral_region;
+    if (migration_note) out.migration_note = migration_note;
+    if (Object.keys(out).length) meta = out;
+  }
+  return { persons, rels, next, ...(meta ? { meta } : {}) };
 }
