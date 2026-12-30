@@ -3,12 +3,14 @@ import { clearRef, storedRef } from "@/lib/invite";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, CalendarHeart, Globe2, Loader2, LogOut, Network, Plus, RotateCcw, Trash2, Trees } from "lucide-react";
+import { ArrowRight, CalendarHeart, Globe2, Loader2, LogOut, MessageSquare, Network, Plus, RotateCcw, Trash2, Trees, Upload } from "lucide-react";
 import { PaagLogo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
 import { familyFor } from "@/lib/new-tree";
 import { CommunityButton } from "@/components/landing/CommunityButton";
 import { useAccount } from "./useAccount";
+import type { DFamily } from "@/lib/family";
+import type { ParsedVanshavali } from "@/lib/import-vanshavali";
 
 interface TreeItem { id: string; title: string; people: number; updated_at: string; owner: string; members?: number; invitedAs?: string }
 interface DeletedItem { id: string; title: string; people: number; updated_at: string; deleted_at: string; days_left: number }
@@ -45,11 +47,31 @@ export function Dashboard() {
   /** trees in the 30-day recovery window, and the id currently being restored */
   const [deletedList, setDeletedList] = useState<DeletedItem[]>([]);
   const [restoring, setRestoring] = useState<string>("");
+  /** opens the "upload vanshavali or build from chat" chooser before actually creating a tree */
+  const [choiceKey, setChoiceKey] = useState<string | null>(null);
+  const [importStep, setImportStep] = useState<"idle" | "paste" | "preview">("idle");
+  const [importText, setImportText] = useState("");
+  const [importBusy, setImportBusy] = useState(false);
+  const [importResult, setImportResult] = useState<{ family: DFamily; parsed: ParsedVanshavali } | null>(null);
+  const [importErr, setImportErr] = useState("");
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/me/trees", { cache: "no-store" });
-    if (res.status === 401) { router.replace("/login?next=/app"); return; }
-    if (res.ok) setLists(await res.json());
+    try {
+      const res = await fetch("/api/me/trees", { cache: "no-store" });
+      if (res.status === 401) { router.replace("/login?next=/app"); return; }
+      if (res.ok) {
+        setLists(await res.json());
+      } else {
+        // the backend returned an error (likely: a database migration is not applied).
+        // render an empty dashboard rather than hanging on "Loading..." forever, and show the message.
+        setLists({ mine: [], shared: [] });
+        const body = await res.text().catch(() => "");
+        setErr(`Could not load your trees (${res.status}). ${body.slice(0, 200)}`.trim());
+      }
+    } catch (e) {
+      setLists({ mine: [], shared: [] });
+      setErr(e instanceof Error ? e.message : "Could not load your trees. Please refresh.");
+    }
     // also pick up anything in the recovery window; fail silently so a fresh database without the migration still works
     fetch("/api/me/trees/deleted", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
@@ -103,6 +125,38 @@ export function Dashboard() {
       void load();
     } catch (e) { setErr(e instanceof Error ? e.message : "Could not delete the tree."); }
     finally { setDeleting(""); }
+  };
+
+  /** reset the choice modal and its import flow */
+  const resetChoice = () => { setChoiceKey(null); setImportStep("idle"); setImportText(""); setImportResult(null); setImportErr(""); setImportBusy(false); };
+
+  const onImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 500_000) { setImportErr("That file is larger than 500 KB. Please upload a plain text (.txt) file with just the vanshavali."); return; }
+    const buf = await file.text();
+    setImportText(buf.slice(0, 200_000));
+    setImportErr("");
+  };
+
+  const onParseVanshavali = async () => {
+    setImportBusy(true); setImportErr("");
+    try {
+      const res = await fetch("/api/import-vanshavali", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: importText }) });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "Could not parse the vanshavali.");
+      setImportResult({ family: data.family, parsed: data.parsed });
+      setImportStep("preview");
+    } catch (e) { setImportErr(e instanceof Error ? e.message : "Something went wrong."); }
+    finally { setImportBusy(false); }
+  };
+
+  const onConfirmImport = async () => {
+    if (!importResult || !choiceKey) return;
+    const family = importResult.family;
+    const key = choiceKey;
+    resetChoice();
+    await create(family, key);
   };
 
   const doRestore = async (t: DeletedItem) => {
@@ -195,10 +249,10 @@ export function Dashboard() {
           {lists.mine.length > 0 ? <ul className="space-y-3">{lists.mine.map((t) => <Row key={t.id} t={t} cta={open(t.id)} canDelete />)}</ul> : (
             <div className="rounded-2xl border border-dashed bg-card p-6 text-center">
               <p className="text-muted-foreground">{lists.shared.length > 0 ? "You are helping with a family tree shared with you (below). If you belong to that family, add your branch there — you do not need a new tree. To record a different family, you can create one of your own." : "You have not started a family tree yet. Our assistant asks one simple question at a time."}</p>
-              <Button size="lg" className="mt-4 h-12" disabled={!!busy} onClick={() => create(familyFor(auth.account!.name), "new")}>{busy === "new" ? <Loader2 className="animate-spin" /> : <Plus />} {lists.shared.length > 0 ? "Create a different family tree for me" : "Start my family tree"}</Button>
+              <Button size="lg" className="mt-4 h-12" disabled={!!busy} onClick={() => setChoiceKey("new")}>{busy === "new" ? <Loader2 className="animate-spin" /> : <Plus />} {lists.shared.length > 0 ? "Create a different family tree for me" : "Start my family tree"}</Button>
             </div>
           )}
-          {lists.mine.length > 0 && <Button variant="outline" disabled={!!busy} onClick={() => create(familyFor(auth.account!.name), "new")}>{busy === "new" ? <Loader2 className="animate-spin" /> : <Plus />} Start another tree</Button>}
+          {lists.mine.length > 0 && <Button variant="outline" disabled={!!busy} onClick={() => setChoiceKey("new")}>{busy === "new" ? <Loader2 className="animate-spin" /> : <Plus />} Start another tree</Button>}
         </section>
 
         <CommunityButton card source="dashboard" />
@@ -248,6 +302,121 @@ export function Dashboard() {
               ))}
             </ul>
           </section>
+        )}
+
+        {choiceKey && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="choice-title"
+            className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"
+            onClick={(e) => { if (e.target === e.currentTarget && !busy && !importBusy) resetChoice(); }}
+          >
+            <div className="w-full max-w-2xl rounded-2xl bg-card p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+              {importStep === "idle" && (
+                <>
+                  <h3 id="choice-title" className="font-display text-xl font-semibold">How would you like to start?</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">You can import an existing vanshavali or build your tree with the guided chat.</p>
+                  <div className="mt-5 grid gap-3 md:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => setImportStep("paste")}
+                      className="group text-left rounded-xl border p-5 hover:border-primary hover:shadow-md transition"
+                    >
+                      <Upload className="mb-3 size-6 text-primary" />
+                      <div className="font-semibold mb-1">Upload existing vanshavali</div>
+                      <p className="text-sm text-muted-foreground">Paste or upload a vanshavali in Hindi, Hinglish or English. The AI builds a draft tree you can then refine.</p>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!!busy}
+                      onClick={async () => { const key = choiceKey; resetChoice(); await create(familyFor(auth.account!.name), key); }}
+                      className="group text-left rounded-xl border p-5 hover:border-primary hover:shadow-md transition disabled:opacity-50"
+                    >
+                      <MessageSquare className="mb-3 size-6 text-primary" />
+                      <div className="font-semibold mb-1">Build from scratch with chat</div>
+                      <p className="text-sm text-muted-foreground">Answer a few guided questions. The chat walks you through your family, one person at a time.</p>
+                    </button>
+                  </div>
+                  <div className="mt-5 flex justify-end">
+                    <Button variant="outline" onClick={resetChoice}>Cancel</Button>
+                  </div>
+                </>
+              )}
+
+              {importStep === "paste" && (
+                <>
+                  <h3 id="choice-title" className="font-display text-xl font-semibold">Upload an existing vanshavali</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">Paste the vanshavali below, or upload a plain text (.txt) file.</p>
+
+                  <label className="mt-4 block text-sm font-medium">Upload a text file (optional)</label>
+                  <input type="file" accept=".txt,text/plain" onChange={onImportFile} className="mt-1 block text-sm" />
+
+                  <label className="mt-4 block text-sm font-medium">Or paste the vanshavali here</label>
+                  <textarea
+                    value={importText}
+                    onChange={(e) => setImportText(e.target.value.slice(0, 200_000))}
+                    rows={10}
+                    placeholder="e.g. राम झा के पुत्र श्याम झा, श्याम झा के पुत्र हरि झा एवं मोहन झा …"
+                    className="mt-1 w-full rounded-lg border bg-background p-3 text-[15px] text-foreground"
+                  />
+                  <div className="mt-1 text-xs text-muted-foreground">{importText.length.toLocaleString()} / 200,000 characters</div>
+
+                  {importErr && <div className="mt-3 rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900">{importErr}</div>}
+
+                  <div className="mt-5 flex justify-between">
+                    <Button variant="outline" disabled={importBusy} onClick={() => setImportStep("idle")}>Back</Button>
+                    <Button disabled={importBusy || !importText.trim()} onClick={() => { void onParseVanshavali(); }}>
+                      {importBusy ? <Loader2 className="animate-spin" /> : null} {importBusy ? "Reading…" : "Parse vanshavali"}
+                    </Button>
+                  </div>
+                </>
+              )}
+
+              {importStep === "preview" && importResult && (
+                <>
+                  <h3 id="choice-title" className="font-display text-xl font-semibold">What the AI found</h3>
+                  <p className="mt-1 text-sm">{importResult.parsed.summary}</p>
+                  <div className="mt-3 grid grid-cols-2 gap-4 text-sm">
+                    <div><strong>{importResult.parsed.persons.length}</strong> persons</div>
+                    <div><strong>{importResult.parsed.relationships.length}</strong> relationships</div>
+                  </div>
+
+                  {importResult.parsed.warnings && importResult.parsed.warnings.length > 0 && (
+                    <div className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                      <div className="font-medium mb-1">Noted:</div>
+                      <ul className="list-disc pl-5 space-y-1">
+                        {importResult.parsed.warnings.map((w, i) => <li key={i}>{w}</li>)}
+                      </ul>
+                    </div>
+                  )}
+
+                  <details className="mt-3 text-sm">
+                    <summary className="cursor-pointer font-medium">See all persons</summary>
+                    <ul className="mt-2 max-h-72 overflow-y-auto border-t pt-2 space-y-1 pl-4 list-disc">
+                      {importResult.parsed.persons.map((p) => (
+                        <li key={p.ref}>
+                          {p.name_dev ? `${p.name_dev} (${p.name_roman})` : p.name_roman}
+                          {p.gender ? ` — ${p.gender}` : ""}
+                          {p.place ? ` — ${p.place}` : ""}
+                          {p.birth ? ` — b. ${p.birth}` : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+
+                  {importErr && <div className="mt-3 rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900">{importErr}</div>}
+
+                  <div className="mt-5 flex justify-between">
+                    <Button variant="outline" disabled={!!busy} onClick={() => { setImportResult(null); setImportStep("paste"); }}>Start over</Button>
+                    <Button disabled={!!busy} onClick={() => { void onConfirmImport(); }}>
+                      {busy ? <Loader2 className="animate-spin" /> : null} Looks good — create my tree
+                    </Button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
         )}
 
         {confirmDelete && (
