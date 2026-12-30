@@ -92,6 +92,22 @@ const firstMessage = (lang: Lang = readLang()): { messages: ChatMessage[]; goalI
   return { messages: [{ id: uid(), role: "assistant", text: `${lang === "hi" ? GREETING_HI : GREETING}\n\n${g ? askIn(emptyFamily(), g, lang) : ""}`, quick: [], goalId: g?.id }], goalId: g?.id, section: g?.section };
 };
 
+/**
+ * When a vanshavali has just been imported, the opening chat message walks the user
+ * through the AI's findings — unclear passages, assumptions made — before falling into
+ * the normal interview. The user can confirm, correct ("X was not an advocate, he was a teacher"),
+ * or ignore; everything else works as usual.
+ */
+const firstMessageForImport = (family: DFamily, findings: string[], lang: Lang): { messages: ChatMessage[]; goalId?: string; section?: string } => {
+  const g = nextGoal(family);
+  const findingLines = findings.map((f, i) => `${i + 1}. ${f}`).join("\n");
+  const greeting = lang === "hi"
+    ? `नमस्ते! आपकी वंशावली सफलतापूर्वक आयात कर ली गई है। मैंने इसे पढ़ते समय कुछ बातें नोट कीं — यदि इनमें से कुछ भी ग़लत हो तो मुझे बताइए, मैं सुधार दूँगा:\n\n${findingLines}\n\nयदि सब ठीक है, तो हम आगे बढ़ते हैं।`
+    : `Namaste! Your vanshavali has been imported. While reading it I noted a few things — if any of them are wrong, just tell me and I will fix it:\n\n${findingLines}\n\nIf these all look fine, say so and we will continue with anything still missing.`;
+  const trailing = g ? `\n\n${askIn(family, g, lang)}` : "";
+  return { messages: [{ id: uid(), role: "assistant", text: `${greeting}${trailing}`, quick: g?.quick ?? [], goalId: g?.id }], goalId: g?.id, section: g?.section };
+};
+
 /** the people an answer put in the tree (for the "Added X — your father · See in tree" line) */
 /** "father" → "your father"; "father's brother" → "your father's brother" */
 const roleText = (r?: string) => (!r || r === "relative" ? "relative" : r === "you" || /^your\b/.test(r) ? r : `your ${r}`);
@@ -222,6 +238,35 @@ export function BuildApp({ treeId }: { treeId?: string } = {}) {
     try { localStorage.setItem(KEY, JSON.stringify({ family, messages, goalId, section, repeats, template, pending, detour } satisfies Session)); } catch { /* quota */ }
   }, [ready, inAccount, family, messages, goalId, section, repeats, template, pending, detour]);
   useEffect(() => { fetch("/api/refs").then((r) => r.json()).then((j: { refs: ExtraRef[] }) => registerExtras(j.refs ?? [])).catch(() => {}); }, []);
+
+  /**
+   * When an imported vanshavali arrives with AI-flagged findings on family.meta.import_findings,
+   * replace the generic greeting with a findings-walkthrough as the first chat message.
+   * Once the user sends their first reply, clear the findings so the greeting doesn't repeat.
+   */
+  const importFindingsShownRef = useRef(false);
+  useEffect(() => {
+    if (!ready) return;
+    const findings = family.meta?.import_findings;
+    if (!findings || findings.length === 0) return;
+    const hasUserMessage = messages.some((m) => m.role === "user");
+    // show the findings greeting once per session, only if the chat is still at its default start
+    if (!importFindingsShownRef.current && !hasUserMessage && messages.length <= 1) {
+      importFindingsShownRef.current = true;
+      const f = firstMessageForImport(family, findings, lang);
+      setMessages(f.messages); setGoalId(f.goalId); setSection(f.section);
+      return;
+    }
+    // once the user has replied, retire the findings from the family so they do not re-greet next time
+    if (hasUserMessage) {
+      setFamily((prev) => {
+        if (!prev.meta?.import_findings?.length) return prev;
+        const { import_findings: _omit, ...restMeta } = prev.meta;
+        void _omit;
+        return { ...prev, meta: Object.keys(restMeta).length ? restMeta : undefined };
+      });
+    }
+  }, [ready, family, messages, lang]);
   useEffect(() => {
     const list: ExtraRef[] = [];
     for (const p of family.persons) for (const k of ["gotra", "mool"] as const) { const r = p[k]; if (r?.custom) list.push({ kind: k, roman: r.roman, dev: r.dev }); }

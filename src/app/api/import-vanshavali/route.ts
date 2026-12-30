@@ -51,6 +51,7 @@ export async function POST(req: Request) {
       family: result.family,
       parsed: result.parsed,
       applied: result.applied,
+      refToId: result.refToId,
     });
   } catch (e) {
     console.error("vanshavali import failed:", e instanceof Error ? e.message : e);

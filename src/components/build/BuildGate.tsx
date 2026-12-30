@@ -18,7 +18,7 @@ import type { ParsedVanshavali } from "@/lib/import-vanshavali";
 
 const SESSION_KEY = "maithil-panji.session.v1";
 
-type ApiOk = { ok: true; family: DFamily; parsed: ParsedVanshavali; applied: number };
+type ApiOk = { ok: true; family: DFamily; parsed: ParsedVanshavali; applied: number; refToId?: Record<string, string> };
 type ApiErr = { ok: false; error: string };
 type ApiResp = ApiOk | ApiErr;
 
@@ -105,6 +105,7 @@ function ImportFlow({ onDone, onCancel }: { onDone: () => void; onCancel: () => 
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ApiOk | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [selfRef, setSelfRef] = useState<string>("");
 
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -141,9 +142,18 @@ function ImportFlow({ onDone, onCancel }: { onDone: () => void; onCancel: () => 
   const onAcceptAndContinue = () => {
     if (!result) return;
     try {
+      // apply the user's "Who are you?" choice — mark that person as is_me, clear others
+      let family = result.family;
+      const selfId = selfRef && result.refToId ? result.refToId[selfRef] : undefined;
+      if (selfId) {
+        family = {
+          ...family,
+          persons: family.persons.map((p) => (p.id === selfId ? { ...p, is_me: true } : { ...p, is_me: undefined })),
+        };
+      }
       // Write a minimal Session so BuildApp picks up the imported family.
       // BuildApp fills in messages / goalId / etc. from the family on its next render.
-      const session = { family: result.family, messages: [], repeats: 0, template: "classic" };
+      const session = { family, messages: [], repeats: 0, template: "classic" };
       localStorage.setItem(SESSION_KEY, JSON.stringify(session));
       onDone();
     } catch {
@@ -225,6 +235,26 @@ function ImportFlow({ onDone, onCancel }: { onDone: () => void; onCancel: () => 
               </ul>
             </div>
           )}
+
+          <div className="rounded-lg border bg-secondary/30 p-3">
+            <label htmlFor="self-ref-anon" className="block text-sm font-medium">Who are you in this family?</label>
+            <p className="mt-1 text-xs text-muted-foreground">Pick yourself from the people above so the tree knows where you sit. If you are not in the vanshavali, choose the last option and you can add yourself with the chat afterwards.</p>
+            <select
+              id="self-ref-anon"
+              value={selfRef}
+              onChange={(e) => setSelfRef(e.target.value)}
+              className="mt-2 w-full rounded-md border bg-background p-2 text-sm"
+            >
+              <option value="">I am not in this tree — I will add myself later</option>
+              {result.parsed.persons.map((p) => (
+                <option key={p.ref} value={p.ref}>
+                  {p.name_dev ? `${p.name_dev} (${p.name_roman})` : p.name_roman}
+                  {p.generation ? ` · पीढ़ी ${p.generation}` : ""}
+                  {p.birth ? ` · b. ${p.birth}` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <details className="text-sm">
             <summary className="cursor-pointer font-medium">See all persons</summary>

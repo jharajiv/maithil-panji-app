@@ -80,6 +80,8 @@ export interface FamilyMeta {
   migration_note?: string;
   /** current family residences, newest first: ["Kantaur, Kasganj, UP", "Aligarh, UP"]. Used as a default place for anyone without one of their own. */
   current_regions?: string[];
+  /** findings the AI flagged during vanshavali import (warnings about unclear passages, assumptions made). The chat shows these as its opening message so the user can confirm or correct them. Cleared once the user starts interacting. */
+  import_findings?: string[];
 }
 
 export interface DFamily {

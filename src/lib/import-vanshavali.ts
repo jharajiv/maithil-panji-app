@@ -463,13 +463,14 @@ export function vanshavaliToOps(parsed: ParsedVanshavali): Op[] {
 
 /**
  * Convenience: parse and apply in one call, starting from either an empty family
- * or an existing one. Returns the new family plus the parse result for the UI preview.
+ * or an existing one. Returns the new family plus the parse result for the UI preview,
+ * plus a ref→id map so the UI can mark one of the imported persons as "me".
  */
 export async function importVanshavali(
   deps: AgentDeps,
   text: string,
   base?: DFamily,
-): Promise<{ family: DFamily; parsed: ParsedVanshavali; applied: number }> {
+): Promise<{ family: DFamily; parsed: ParsedVanshavali; applied: number; refToId: Record<string, string> }> {
   const parsed = await parseVanshavaliAI(deps, text);
   const ops = vanshavaliToOps(parsed);
   const result = applyOps(base ?? emptyFamily(), ops, { panji: true });
@@ -477,5 +478,24 @@ export async function importVanshavali(
   // attach family-wide meta (community, khera gotra, migration story) to the family
   const meta = buildFamilyMeta(parsed.meta);
   if (meta) result.family.meta = { ...(result.family.meta ?? {}), ...meta };
-  return { family: result.family, parsed, applied };
+  // save the AI's warnings as findings — the chat will show them first so the user can
+  // confirm or correct them conversationally, rather than through a separate edit form.
+  if (parsed.warnings && parsed.warnings.length) {
+    result.family.meta = { ...(result.family.meta ?? {}), import_findings: parsed.warnings.slice(0, 20) };
+  }
+  // IMPORTANT: clear is_me from everyone — applyOps auto-flags the first-added person
+  // (the oldest ancestor the AI listed) as "me", which is almost never what the user wants
+  // on a bulk import. The UI will set it explicitly from the user's "Who are you?" choice.
+  for (const p of result.family.persons) { delete p.is_me; }
+  // build the ref → generated-id map, so the UI can set is_me on whoever the user picks
+  const refToId: Record<string, string> = {};
+  let i = 0;
+  for (const op of ops) {
+    if (op.op !== "add_person") continue;
+    const opRef = op.ref;
+    const r = result.results[i];
+    if (opRef && r && r.ok && r.id) refToId[opRef] = r.id;
+    i++;
+  }
+  return { family: result.family, parsed, applied, refToId };
 }

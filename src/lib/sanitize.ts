@@ -75,6 +75,10 @@ export function sanitizeFamily(raw: unknown, opts: { stored?: boolean } = {}): D
       const regions = m.current_regions.slice(0, 10).flatMap((x) => (typeof x === "string" ? [s(x, 160)!].filter(Boolean) : []));
       if (regions.length) out.current_regions = regions;
     }
+    if (Array.isArray(m.import_findings)) {
+      const findings = m.import_findings.slice(0, 20).flatMap((x) => (typeof x === "string" ? [s(x, 300)!].filter(Boolean) : []));
+      if (findings.length) out.import_findings = findings;
+    }
     if (Object.keys(out).length) meta = out;
   }
   return { persons, rels, next, ...(meta ? { meta } : {}) };

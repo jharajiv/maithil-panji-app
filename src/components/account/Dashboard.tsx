@@ -10,7 +10,7 @@ import { familyFor } from "@/lib/new-tree";
 import { CommunityButton } from "@/components/landing/CommunityButton";
 import { useAccount } from "./useAccount";
 import type { DFamily } from "@/lib/family";
-import type { ParsedVanshavali } from "@/lib/import-vanshavali";
+import type { ImportedPerson, ParsedVanshavali } from "@/lib/import-vanshavali";
 
 interface TreeItem { id: string; title: string; people: number; updated_at: string; owner: string; members?: number; invitedAs?: string }
 interface DeletedItem { id: string; title: string; people: number; updated_at: string; deleted_at: string; days_left: number }
@@ -52,7 +52,11 @@ export function Dashboard() {
   const [importStep, setImportStep] = useState<"idle" | "paste" | "preview">("idle");
   const [importText, setImportText] = useState("");
   const [importBusy, setImportBusy] = useState(false);
-  const [importResult, setImportResult] = useState<{ family: DFamily; parsed: ParsedVanshavali } | null>(null);
+  const [importResult, setImportResult] = useState<{ family: DFamily; parsed: ParsedVanshavali; refToId: Record<string, string> } | null>(null);
+  /** which imported person the user identified as themselves (ref from the AI parse). "" means "I'll add myself later". */
+  const [selfRef, setSelfRef] = useState<string>("");
+  /** ref of the person currently being inline-edited in the preview; null when none. */
+  const [editingRef, setEditingRef] = useState<string | null>(null);
   const [importErr, setImportErr] = useState("");
 
   const load = useCallback(async () => {
@@ -128,7 +132,7 @@ export function Dashboard() {
   };
 
   /** reset the choice modal and its import flow */
-  const resetChoice = () => { setChoiceKey(null); setImportStep("idle"); setImportText(""); setImportResult(null); setImportErr(""); setImportBusy(false); };
+  const resetChoice = () => { setChoiceKey(null); setImportStep("idle"); setImportText(""); setImportResult(null); setImportErr(""); setImportBusy(false); setSelfRef(""); };
 
   const onImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -145,15 +149,66 @@ export function Dashboard() {
       const res = await fetch("/api/import-vanshavali", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: importText }) });
       const data = await res.json();
       if (!data.ok) throw new Error(data.error || "Could not parse the vanshavali.");
-      setImportResult({ family: data.family, parsed: data.parsed });
+      setImportResult({ family: data.family, parsed: data.parsed, refToId: data.refToId ?? {} });
+      // pre-select the signed-in user when their name appears in the imported list — reasonable default
+      const myName = (auth.account?.name ?? "").trim().toLowerCase();
+      const match = myName ? data.parsed.persons.find((p: { name_roman: string }) => p.name_roman.trim().toLowerCase() === myName) : undefined;
+      setSelfRef(match?.ref ?? "");
       setImportStep("preview");
     } catch (e) { setImportErr(e instanceof Error ? e.message : "Something went wrong."); }
     finally { setImportBusy(false); }
   };
 
+  /**
+   * Edit a person inside the preview — updates both the parsed data (what the user sees in the list)
+   * and the already-built family (what gets saved as the tree). Called from the inline edit form.
+   */
+  const updateImportedPerson = (ref: string, changes: Partial<ImportedPerson>) => {
+    setImportResult((prev) => {
+      if (!prev) return prev;
+      const parsed = {
+        ...prev.parsed,
+        persons: prev.parsed.persons.map((p) => (p.ref === ref ? { ...p, ...changes } : p)),
+      };
+      const id = prev.refToId[ref];
+      const family = id ? {
+        ...prev.family,
+        persons: prev.family.persons.map((p) => {
+          if (p.id !== id) return p;
+          const next = { ...p };
+          if (changes.name_roman !== undefined) next.name_roman = changes.name_roman || p.name_roman;
+          if (changes.name_dev !== undefined) next.name_dev = changes.name_dev?.trim() || undefined;
+          if (changes.honorific !== undefined) next.honorific = changes.honorific?.trim() || undefined;
+          if (changes.gender !== undefined) next.gender = changes.gender || undefined;
+          if (changes.birth !== undefined) next.birth = changes.birth?.trim() || undefined;
+          if (changes.death !== undefined) { next.death = changes.death?.trim() || undefined; if (next.death) next.status = "deceased"; }
+          if (changes.place !== undefined) next.place = changes.place?.trim() || undefined;
+          if (changes.education !== undefined) next.education = changes.education?.trim() || undefined;
+          if (changes.profession !== undefined) next.profession = changes.profession?.trim() || undefined;
+          if (changes.married_to !== undefined) next.married_to = changes.married_to?.trim() || undefined;
+          if (changes.gotra !== undefined) next.gotra = changes.gotra?.trim() ? { roman: changes.gotra.trim(), ...(changes.gotra_dev?.trim() ? { dev: changes.gotra_dev.trim() } : {}), custom: true } : undefined;
+          if (changes.mool !== undefined) next.mool = changes.mool?.trim() ? { roman: changes.mool.trim(), ...(changes.mool_dev?.trim() ? { dev: changes.mool_dev.trim() } : {}), custom: true } : undefined;
+          return next;
+        }),
+      } : prev.family;
+      return { ...prev, parsed, family };
+    });
+  };
+
   const onConfirmImport = async () => {
     if (!importResult || !choiceKey) return;
-    const family = importResult.family;
+    // mark the person the user picked as "me", in case they are one of the imported people.
+    // selfRef is "" when they explicitly chose "I'll add myself later" — in that case no is_me is set.
+    let family = importResult.family;
+    if (selfRef) {
+      const selfId = importResult.refToId[selfRef];
+      if (selfId) {
+        family = {
+          ...family,
+          persons: family.persons.map((p) => (p.id === selfId ? { ...p, is_me: true } : { ...p, is_me: undefined })),
+        };
+      }
+    }
     const key = choiceKey;
     resetChoice();
     await create(family, key);
@@ -384,23 +439,47 @@ export function Dashboard() {
 
                   {importResult.parsed.warnings && importResult.parsed.warnings.length > 0 && (
                     <div className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-                      <div className="font-medium mb-1">Noted:</div>
+                      <div className="font-medium mb-1">A few things to review:</div>
                       <ul className="list-disc pl-5 space-y-1">
                         {importResult.parsed.warnings.map((w, i) => <li key={i}>{w}</li>)}
                       </ul>
+                      <p className="mt-2 text-xs italic">You can confirm or correct these in the chat once the tree is created — the chat will walk you through them.</p>
                     </div>
                   )}
 
-                  <details className="mt-3 text-sm">
-                    <summary className="cursor-pointer font-medium">See all persons</summary>
-                    <ul className="mt-2 max-h-72 overflow-y-auto border-t pt-2 space-y-1 pl-4 list-disc">
+                  <div className="mt-4 rounded-lg border bg-secondary/30 p-3">
+                    <label htmlFor="self-ref" className="block text-sm font-medium">Who are you in this family?</label>
+                    <p className="mt-1 text-xs text-muted-foreground">Pick yourself from the people above, so the tree knows where you sit. If you are not in the vanshavali, choose the last option and you can add yourself with the chat afterwards.</p>
+                    <select
+                      id="self-ref"
+                      value={selfRef}
+                      onChange={(e) => setSelfRef(e.target.value)}
+                      className="mt-2 w-full rounded-md border bg-background p-2 text-sm"
+                    >
+                      <option value="">I am not in this tree — I will add myself later</option>
                       {importResult.parsed.persons.map((p) => (
-                        <li key={p.ref}>
+                        <option key={p.ref} value={p.ref}>
                           {p.name_dev ? `${p.name_dev} (${p.name_roman})` : p.name_roman}
-                          {p.gender ? ` — ${p.gender}` : ""}
-                          {p.place ? ` — ${p.place}` : ""}
-                          {p.birth ? ` — b. ${p.birth}` : ""}
-                        </li>
+                          {p.generation ? ` · पीढ़ी ${p.generation}` : ""}
+                          {p.birth ? ` · b. ${p.birth}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <details className="mt-3 text-sm">
+                    <summary className="cursor-pointer font-medium">Fix a few things here (optional — anything can also be fixed in the chat)</summary>
+                    <p className="mt-1 text-xs text-muted-foreground">Tap any person to correct anything the AI misread. Or skip this and the chat will walk you through the notes once your tree is created.</p>
+                    <ul className="mt-2 max-h-96 overflow-y-auto rounded-md border bg-background">
+                      {importResult.parsed.persons.map((p) => (
+                        <PersonEditRow
+                          key={p.ref}
+                          person={p}
+                          editing={editingRef === p.ref}
+                          onOpen={() => setEditingRef(p.ref)}
+                          onCancel={() => setEditingRef(null)}
+                          onSave={(changes) => { updateImportedPerson(p.ref, changes); setEditingRef(null); }}
+                        />
                       ))}
                     </ul>
                   </details>
@@ -460,5 +539,107 @@ export function Dashboard() {
         )}
       </main>
     </div>
+  );
+}
+
+/* ───────────────────────── vanshavali-preview person row ───────────────────────── */
+
+/**
+ * One row in the "Review and fix" list. Shows a compact summary; tap to expand into an inline
+ * form for correcting what the AI misread. Save writes back to the parsed result and family.
+ */
+function PersonEditRow({
+  person,
+  editing,
+  onOpen,
+  onCancel,
+  onSave,
+}: {
+  person: ImportedPerson;
+  editing: boolean;
+  onOpen: () => void;
+  onCancel: () => void;
+  onSave: (changes: Partial<ImportedPerson>) => void;
+}) {
+  // local draft while editing — not committed until the user clicks Save
+  const [draft, setDraft] = useState<ImportedPerson>(person);
+  useEffect(() => { if (editing) setDraft(person); }, [editing, person]);
+
+  const label = person.name_dev ? `${person.name_dev} (${person.name_roman})` : person.name_roman;
+  const summary = [person.gender, person.place, person.profession, person.gotra, person.birth ? `b. ${person.birth}` : null].filter(Boolean).join(" · ");
+
+  if (!editing) {
+    return (
+      <li className="border-b last:border-b-0 flex items-center justify-between gap-2 px-3 py-2 hover:bg-secondary/40 cursor-pointer" onClick={onOpen}>
+        <div className="min-w-0 flex-1">
+          <div className="truncate font-medium">{person.honorific ? `${person.honorific} ` : ""}{label}</div>
+          {summary && <div className="truncate text-xs text-muted-foreground">{summary}</div>}
+        </div>
+        <span className="shrink-0 text-xs text-primary">Edit</span>
+      </li>
+    );
+  }
+
+  const setDraftField = <K extends keyof ImportedPerson>(k: K, v: ImportedPerson[K]) => setDraft((d) => ({ ...d, [k]: v }));
+  const field = (labelText: string, key: keyof ImportedPerson, placeholder?: string) => (
+    <label className="block">
+      <span className="block text-xs font-medium text-muted-foreground">{labelText}</span>
+      <input
+        type="text"
+        value={(draft[key] as string | undefined) ?? ""}
+        onChange={(e) => setDraftField(key, e.target.value as ImportedPerson[typeof key])}
+        placeholder={placeholder}
+        className="mt-0.5 w-full rounded border bg-background px-2 py-1 text-sm"
+      />
+    </label>
+  );
+
+  // compute the diff so onSave only passes what changed
+  const onSaveClick = () => {
+    const changes: Partial<ImportedPerson> = {};
+    const keys: (keyof ImportedPerson)[] = ["name_roman", "name_dev", "honorific", "gender", "birth", "death", "place", "gotra", "gotra_dev", "mool", "mool_dev", "education", "profession", "married_to"];
+    for (const k of keys) {
+      if (draft[k] !== person[k]) (changes as Record<string, unknown>)[k] = draft[k];
+    }
+    onSave(changes);
+  };
+
+  return (
+    <li className="border-b last:border-b-0 bg-secondary/30 p-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="font-medium">Editing: {label}</div>
+        <div className="flex gap-2">
+          <button type="button" onClick={onCancel} className="rounded border px-3 py-1 text-xs">Cancel</button>
+          <button type="button" onClick={onSaveClick} className="rounded bg-primary px-3 py-1 text-xs text-primary-foreground font-medium">Save</button>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+        {field("Name (Roman)", "name_roman")}
+        {field("Name (Devanagari)", "name_dev")}
+        {field("Honorific", "honorific", "Shri / श्री / Pandit")}
+        <label className="block">
+          <span className="block text-xs font-medium text-muted-foreground">Gender</span>
+          <select
+            value={draft.gender ?? ""}
+            onChange={(e) => setDraftField("gender", (e.target.value || undefined) as ImportedPerson["gender"])}
+            className="mt-0.5 w-full rounded border bg-background px-2 py-1 text-sm"
+          >
+            <option value="">(unknown)</option>
+            <option value="male">Male</option>
+            <option value="female">Female</option>
+          </select>
+        </label>
+        {field("Place / Current village", "place")}
+        {field("Profession", "profession", "Advocate, Engineer, …")}
+        {field("Education", "education", "B.Sc., LL.B., BTC")}
+        {field("Birth year", "birth")}
+        {field("Death year", "death")}
+        {field("Married to (for daughter married out)", "married_to")}
+        {field("Gotra (Roman)", "gotra", "Shandilya")}
+        {field("Gotra (Devanagari)", "gotra_dev", "शांडिल्य")}
+        {field("Mool (Roman)", "mool", "Sodarpur")}
+        {field("Mool (Devanagari)", "mool_dev", "सोदरपुर")}
+      </div>
+    </li>
   );
 }
