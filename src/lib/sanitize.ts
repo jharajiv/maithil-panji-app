@@ -71,6 +71,10 @@ export function sanitizeFamily(raw: unknown, opts: { stored?: boolean } = {}): D
     if (khera) out.khera_gotra = khera;
     if (ancestral_region) out.ancestral_region = ancestral_region;
     if (migration_note) out.migration_note = migration_note;
+    if (Array.isArray(m.current_regions)) {
+      const regions = m.current_regions.slice(0, 10).flatMap((x) => (typeof x === "string" ? [s(x, 160)!].filter(Boolean) : []));
+      if (regions.length) out.current_regions = regions;
+    }
     if (Object.keys(out).length) meta = out;
   }
   return { persons, rels, next, ...(meta ? { meta } : {}) };

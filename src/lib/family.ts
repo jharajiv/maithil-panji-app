@@ -78,6 +78,8 @@ export interface FamilyMeta {
   ancestral_region?: string;
   /** one-line story of where the family came from and where they live now */
   migration_note?: string;
+  /** current family residences, newest first: ["Kantaur, Kasganj, UP", "Aligarh, UP"]. Used as a default place for anyone without one of their own. */
+  current_regions?: string[];
 }
 
 export interface DFamily {

@@ -199,7 +199,7 @@ const IMPORT_PROMPT = `You are reading a Maithil Brahmin vanshavali (family gene
 - Multi-generation chains: "P1 → P2 → P3" meaning P1 is parent of P2 who is parent of P3
 - Marriage notes: "X की पत्नी Y" (X's wife Y), "X ki patni Y", "wife of X: Y"
 - Gotra / mool statements: "गोत्र: शांडिल्य, मूल: सोदरपुर" or "Gotra Shandilya, Mool Sodarpur" — these usually appear once near the top of the text and apply to the whole patrilineal line.
-- Residence: "X मधुबनी गाँव के निवासी थे" / "X of Madhubani" — the current or last village of that person.
+- Residence: "X मधुबनी गाँव के निवासी थे" / "X of Madhubani" — the current or last village of that person. If the vanshavali lists a family-wide section like "हमारे वर्तमान आवास कांतौर, कासगंज और अलीगढ़ में हैं" (our current residences are …), capture those as meta.current_regions — do NOT guess which specific person lives at which one, just record them as the family's current residences; the app will use them as a sensible default address for everyone.
 - Woman married out: "X की पुत्री Y, विवाह Z के साथ, दरभंगा" / "Y was married to Z of Darbhanga" — record Y as a daughter with married_to = "Z, Darbhanga"; do not create a separate chart for Z unless the vanshavali actually extends into his family.
 
 YOUR JOB:
@@ -216,10 +216,10 @@ INHERITANCE RULES (Maithil Panji tradition):
 - A woman who married OUT of this family (daughter / sister) keeps the family gotra until marriage; record the husband as a married_to note, do not change her gotra.
 - Place (current village) does NOT inherit — only set it for a person the text actually says lived there.
 
-HONORIFIC → GENDER:
-- "श्री" / "Shri" / "पं." / "Pandit" → male
-- "श्रीमती" / "Shrimati" / "Smt." → female (usually married)
-- Use these as a gender hint when the relationship word is not explicit.
+HONORIFIC — ALWAYS CAPTURE IT:
+- If a name is written with an honorific in the source (श्री, श्रीमती, पं., Shri, Shrimati, Smt., Pandit, Pt.), you MUST set the honorific field for that person. Do NOT drop it.
+- Store the honorific in whatever script the source uses: "श्री" if the source uses Devanagari, "Shri" if the source is Roman. Keep name_roman and name_dev CLEAN — honorific goes in its own field, not inside the name.
+- Honorific is also a strong gender hint: श्री / Shri / पं. / Pandit → male; श्रीमती / Shrimati / Smt. → female.
 
 BIRTH ORDER AND GENERATION:
 - Vanshavalis often state birth order plainly: "ज्येष्ठ पुत्र" (eldest son), "द्वितीय पुत्र" (second son), "तृतीय पुत्र" (third son), "चतुर्थ पुत्र" (fourth son), "कनिष्ठ पुत्र" (youngest). Record the birth_order field whenever the text says this.
@@ -307,6 +307,7 @@ function buildFamilyIdentityPreamble(meta: FamilyMeta | undefined): string {
   }
   if (meta.ancestral_region) lines.push(`मूल क्षेत्र / Ancestral region: ${meta.ancestral_region}`);
   if (meta.migration_note) lines.push(`प्रवास / Migration: ${meta.migration_note}`);
+  if (meta.current_regions && meta.current_regions.length) lines.push(`वर्तमान आवास / Current residences: ${meta.current_regions.join(" · ")}`);
   return lines.join("\n");
 }
 
@@ -322,11 +323,9 @@ function buildFamilyMeta(meta: VanshavaliMeta | undefined): FamilyMeta | undefin
     out.khera_gotra = { roman: meta.khera_gotra, ...(meta.khera_gotra_dev ? { dev: meta.khera_gotra_dev } : {}), custom: true };
   }
   if (meta.ancestral_region) out.ancestral_region = meta.ancestral_region;
-  // migration_note + current_regions get folded into one sentence the UI can show
-  const migrationBits: string[] = [];
-  if (meta.migration_note) migrationBits.push(meta.migration_note);
-  if (meta.current_regions && meta.current_regions.length) migrationBits.push(`Current residences: ${meta.current_regions.join(" · ")}`);
-  if (migrationBits.length) out.migration_note = migrationBits.join(" — ");
+  if (meta.migration_note) out.migration_note = meta.migration_note;
+  // keep current_regions as structured data so place inheritance can fall back to it
+  if (meta.current_regions && meta.current_regions.length) out.current_regions = meta.current_regions.slice(0, 10);
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -403,17 +402,22 @@ export function vanshavaliToOps(parsed: ParsedVanshavali): Op[] {
     if (!changed) break;
   }
 
-  // place inheritance: a person with no stated place inherits from the nearest patrilineal
-  // ancestor who HAS one. This is the "migration" default — until a migration event is
-  // stated, everyone shares the family's place.
+  // family-wide meta (needed before place inheritance so we can use current_regions as a fallback place)
+  const familyMeta = buildFamilyMeta(parsed.meta);
+  const defaultPlace = familyMeta?.current_regions?.[0];
+
+  // place inheritance:
+  //   1. Use the person's own stated place.
+  //   2. Otherwise walk up the patrilineal chain and take the nearest ancestor's place.
+  //   3. Otherwise fall back to the family's primary current residence (meta.current_regions[0]).
+  // This gives every person a reasonable default address, which the user can refine later.
   for (const p of persons) {
     if (p.place) continue;
     const inherited = inheritedPlace(p.ref, byRef, parentsOf);
-    if (inherited) p.place = inherited;
+    if (inherited) { p.place = inherited; continue; }
+    if (defaultPlace) p.place = defaultPlace;
   }
 
-  // family-level preamble (community, Khera gotra, migration, etc.) → attached to root ancestors' notes
-  const familyMeta = buildFamilyMeta(parsed.meta);
   const preamble = buildFamilyIdentityPreamble(familyMeta);
   const rootRefs = new Set<string>();
   if (preamble) {
