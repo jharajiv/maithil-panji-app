@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookHeart, ChevronLeft, Download, GitMerge, Globe2, HeartHandshake, MessageCircle, MessageSquareWarning, Network, Pencil, Replace, RotateCcw, Share2, Users } from "lucide-react";
+import { BookHeart, Check, ChevronLeft, CircleAlert, Cloud, CloudOff, Download, GitMerge, Globe2, HardDrive, HeartHandshake, Loader2, MessageCircle, MessageSquareWarning, Network, Pencil, Replace, RotateCcw, Share2, Users } from "lucide-react";
 import { PaagMark } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
@@ -451,9 +451,65 @@ export function BuildApp({ treeId }: { treeId?: string } = {}) {
     extra={data ? <Button size="sm" variant="outline" onClick={() => setFreeOpen(true)} aria-label="Edit freely with boxes and connectors"><Pencil /> <span className="hidden min-[420px]:inline">Edit freely</span></Button> : undefined} />;
 
   const count = lang === "hi" ? `${people} लोग` : `${people} ${people === 1 ? "person" : "people"}`;
+
+  /**
+   * Google-Docs style save status badge: icon + label + color.
+   * Shown as the subtitle under the family name, so users never wonder whether their changes are saved.
+   */
+  const saveBadge = (() => {
+    // guest mode with no server share → device-only
+    if (!sh.share) {
+      if (!canSave) return null;                     // no people yet — nothing to say
+      return (
+        <span className="inline-flex items-center gap-1 text-muted-foreground" title="Saved only in this browser. Sign in to save online.">
+          <HardDrive className="size-3.5" aria-hidden="true" /> {lang === "hi" ? "इस डिवाइस पर सहेजा गया" : "Saved on this device"}
+        </span>
+      );
+    }
+    if (isHelper) {
+      return (
+        <span className="inline-flex items-center gap-1 text-muted-foreground" title="You are a helper on this tree">
+          <Users className="size-3.5" aria-hidden="true" /> {lang === "hi" ? "आपके साथ साझा" : "Shared with you"}
+        </span>
+      );
+    }
+    const helpers = sh.members.length > 1 ? ` · ${sh.members.length - 1} ${lang === "hi" ? "सहायक" : (sh.members.length === 2 ? "helper" : "helpers")}` : "";
+    switch (sh.status) {
+      case "saving":
+        return (
+          <span className="inline-flex items-center gap-1 text-amber-700" aria-live="polite" title="Saving your latest change to the server">
+            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> {lang === "hi" ? "सहेजा जा रहा है…" : "Saving…"}{helpers}
+          </span>
+        );
+      case "offline":
+        return (
+          <span className="inline-flex items-center gap-1 text-terracotta" aria-live="polite" title="Currently offline — your change will sync automatically when you are back online">
+            <CloudOff className="size-3.5" aria-hidden="true" /> {lang === "hi" ? "ऑफ़लाइन — फिर कोशिश होगी" : "Offline — will retry"}{helpers}
+          </span>
+        );
+      case "invalid":
+        return (
+          <span className="inline-flex items-center gap-1 text-red-700" aria-live="polite" title="This tree link is no longer valid">
+            <CircleAlert className="size-3.5" aria-hidden="true" /> {lang === "hi" ? "लिंक अमान्य" : "Link no longer valid"}
+          </span>
+        );
+      default:
+        // "synced" — show a solid cloud with a check tucked inside it
+        return (
+          <span className="inline-flex items-center gap-1 text-emerald-700" title="Every change is saved to the server automatically">
+            <span className="relative inline-flex">
+              <Cloud className="size-3.5" aria-hidden="true" />
+              <Check className="absolute inset-0 m-auto size-2 stroke-[3]" aria-hidden="true" />
+            </span>
+            {lang === "hi" ? "ऑनलाइन सहेजा गया" : "Saved online"}{helpers}
+          </span>
+        );
+    }
+  })();
+
   const subline = !people ? "PAAG Foundation" : sh.share || !canSave
-    ? `${count} · ${sh.share ? (sh.status === "saving" ? "saving…" : sh.status === "offline" ? "offline — will retry" : sh.status === "invalid" ? "link no longer valid" : isHelper ? "shared with you" : `saved online${sh.members.length > 1 ? ` · ${sh.members.length - 1} helper${sh.members.length > 2 ? "s" : ""}` : ""}`) : "saved on this device"}`
-    : <>{count} · <Link href={saveHref} onClick={() => track("save_card_clicked")} className="font-medium text-primary underline underline-offset-2">{lang === "hi" ? "ऑनलाइन सहेजिए →" : "Save online →"}</Link></>;
+    ? <><span className="text-muted-foreground">{count}</span>{saveBadge ? <> · {saveBadge}</> : null}</>
+    : <><span className="text-muted-foreground">{count}</span> · <Link href={saveHref} onClick={() => track("save_card_clicked")} className="font-medium text-primary underline underline-offset-2">{lang === "hi" ? "ऑनलाइन सहेजिए →" : "Save online →"}</Link></>;
 
   return (
     <div className="flex h-dvh flex-col bg-background">
