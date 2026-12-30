@@ -435,7 +435,7 @@ export function ChatPane({ messages, busy, onSend, section, mode, className, rep
               {!phone && <button type="button" onClick={() => setVlang((v) => (v === "en-IN" ? "hi-IN" : "en-IN"))} className="text-[10px] font-medium text-muted-foreground" aria-label="Voice language">{vlang === "en-IN" ? "EN" : "हिं"}</button>}
             </div>
           )}
-          <textarea ref={input} rows={1} value={text} onChange={(e) => setText(e.target.value)} maxLength={700} enterKeyHint="send" autoComplete="off"
+          <textarea ref={input} rows={1} value={text} onChange={(e) => setText(e.target.value)} maxLength={50000} enterKeyHint="send" autoComplete="off"
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
             placeholder={reply ? (lang === "hi" ? "नाम लिखिए…" : "Type the names…") : help?.date ? (lang === "hi" ? DATE_PLACEHOLDER_HI : DATE_PLACEHOLDER) : lang === "hi" ? "उत्तर लिखिए…" : "Type your answer…"} aria-label="Your answer" lang="en"
             className="min-h-11 min-w-0 flex-1 resize-none rounded-3xl border border-input bg-background px-4 py-2.5 text-[17px] leading-6 outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20" />

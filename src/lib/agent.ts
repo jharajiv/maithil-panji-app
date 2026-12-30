@@ -356,7 +356,7 @@ export async function runTurn(deps: AgentDeps, input: TurnInput): Promise<TurnOu
   // the question being answered and the family are already in the instructions above, so only the last few messages are sent again
   const messages: Anthropic.Messages.MessageParam[] = [
     ...input.history.slice(-4).map((m) => ({ role: m.role, content: m.content.slice(0, 500) })),
-    { role: "user", content: input.text.slice(0, 700) },
+    { role: "user", content: input.text.slice(0, 50000) },
   ];
   // the API requires the first message to be from the user and roles to alternate
   while (messages.length > 1 && messages[0]!.role !== "user") messages.shift();

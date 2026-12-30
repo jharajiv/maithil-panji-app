@@ -3,7 +3,7 @@ import { clearRef, storedRef } from "@/lib/invite";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, CalendarHeart, Globe2, Loader2, LogOut, Network, Plus, Trees } from "lucide-react";
+import { ArrowRight, CalendarHeart, Globe2, Loader2, LogOut, Network, Plus, Trash2, Trees } from "lucide-react";
 import { PaagLogo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
 import { familyFor } from "@/lib/new-tree";
@@ -37,6 +37,10 @@ export function Dashboard() {
   const [complete, setComplete] = useState<number | null>(null);
   const [remOn, setRemOn] = useState<boolean | null>(null);
   const [bday, setBday] = useState<{ living: number; withDate: number } | null>(null);
+  /** the tree the user is about to delete; shown in a confirmation card */
+  const [confirmDelete, setConfirmDelete] = useState<TreeItem | null>(null);
+  /** the id of the tree currently being deleted, so the row shows a spinner */
+  const [deleting, setDeleting] = useState<string>("");
 
   const load = useCallback(async () => {
     const res = await fetch("/api/me/trees", { cache: "no-store" });
@@ -78,7 +82,21 @@ export function Dashboard() {
   if (!auth.account || !lists) return <div className="grid h-dvh place-items-center text-muted-foreground">Loading…</div>;
   const first = auth.account.name.split(" ")[0];
 
-  const Row = ({ t, cta }: { t: TreeItem; cta: React.ReactNode }) => (
+  const doDelete = async (t: TreeItem) => {
+    setDeleting(t.id); setErr("");
+    try {
+      const res = await fetch(`/api/trees/${t.id}`, { method: "DELETE", headers: { "content-type": "application/json" }, body: "{}" });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.deleted) throw new Error(j.error ?? "Could not delete the tree.");
+      // optimistic: drop it from the local list; also re-fetch to stay in sync with the server
+      setLists((prev) => prev ? { ...prev, mine: prev.mine.filter((x) => x.id !== t.id) } : prev);
+      setConfirmDelete(null);
+      void load();
+    } catch (e) { setErr(e instanceof Error ? e.message : "Could not delete the tree."); }
+    finally { setDeleting(""); }
+  };
+
+  const Row = ({ t, cta, canDelete }: { t: TreeItem; cta: React.ReactNode; canDelete?: boolean }) => (
     <li className="flex items-center gap-3 rounded-2xl border bg-card p-4">
       <span className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary text-primary"><Trees className="size-5" /></span>
       <div className="min-w-0 flex-1">
@@ -86,6 +104,18 @@ export function Dashboard() {
         <div className="truncate text-sm text-muted-foreground">{t.people} {t.people === 1 ? "person" : "people"} · updated {ago(t.updated_at)}{t.owner && t.members === undefined ? ` · by ${t.owner}` : ""}{t.members && t.members > 1 ? ` · ${t.members - 1} helper${t.members > 2 ? "s" : ""}` : ""}</div>
       </div>
       {cta}
+      {canDelete && (
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label={`Delete ${t.title}`}
+          disabled={deleting === t.id}
+          onClick={() => setConfirmDelete(t)}
+          className="text-muted-foreground hover:text-terracotta"
+        >
+          {deleting === t.id ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+        </Button>
+      )}
     </li>
   );
   const open = (id: string) => <Button asChild><Link href={`/app/tree/${id}`}>Open <ArrowRight /></Link></Button>;
@@ -140,7 +170,7 @@ export function Dashboard() {
 
         <section aria-label="My trees" className="space-y-3">
           <h2 className="text-lg font-semibold">My family trees</h2>
-          {lists.mine.length > 0 ? <ul className="space-y-3">{lists.mine.map((t) => <Row key={t.id} t={t} cta={open(t.id)} />)}</ul> : (
+          {lists.mine.length > 0 ? <ul className="space-y-3">{lists.mine.map((t) => <Row key={t.id} t={t} cta={open(t.id)} canDelete />)}</ul> : (
             <div className="rounded-2xl border border-dashed bg-card p-6 text-center">
               <p className="text-muted-foreground">{lists.shared.length > 0 ? "You are helping with a family tree shared with you (below). If you belong to that family, add your branch there — you do not need a new tree. To record a different family, you can create one of your own." : "You have not started a family tree yet. Our assistant asks one simple question at a time."}</p>
               <Button size="lg" className="mt-4 h-12" disabled={!!busy} onClick={() => create(familyFor(auth.account!.name), "new")}>{busy === "new" ? <Loader2 className="animate-spin" /> : <Plus />} {lists.shared.length > 0 ? "Create a different family tree for me" : "Start my family tree"}</Button>
@@ -164,6 +194,45 @@ export function Dashboard() {
             <h2 className="text-lg font-semibold">Shared with me</h2>
             <ul className="space-y-3">{lists.shared.map((t) => <Row key={t.id} t={t} cta={open(t.id)} />)}</ul>
           </section>
+        )}
+
+        {confirmDelete && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-tree-title"
+            className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"
+            onClick={(e) => { if (e.target === e.currentTarget && !deleting) setConfirmDelete(null); }}
+          >
+            <div className="w-full max-w-md rounded-2xl bg-card p-6 shadow-xl">
+              <div className="flex items-start gap-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-terracotta/10 text-terracotta"><Trash2 className="size-5" /></span>
+                <div className="min-w-0 flex-1">
+                  <h3 id="delete-tree-title" className="font-display text-lg font-semibold">Delete this family tree?</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    <span className="font-medium text-foreground">{confirmDelete.title}</span>
+                    {" "}with {confirmDelete.people} {confirmDelete.people === 1 ? "person" : "people"}
+                    {confirmDelete.members && confirmDelete.members > 1 ? ` and ${confirmDelete.members - 1} helper${confirmDelete.members > 2 ? "s" : ""}` : ""}
+                    {" "}will be permanently removed from the server. This cannot be undone.
+                  </p>
+                  {confirmDelete.members && confirmDelete.members > 1 && (
+                    <p className="mt-2 text-xs text-terracotta">Your helpers will lose access to this tree.</p>
+                  )}
+                </div>
+              </div>
+              <div className="mt-5 flex justify-end gap-2">
+                <Button variant="outline" disabled={!!deleting} onClick={() => setConfirmDelete(null)}>Cancel</Button>
+                <Button
+                  className="bg-terracotta text-white hover:bg-terracotta/90"
+                  disabled={!!deleting}
+                  onClick={() => { void doDelete(confirmDelete); }}
+                >
+                  {deleting === confirmDelete.id ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+                  Yes, delete
+                </Button>
+              </div>
+            </div>
+          </div>
         )}
       </main>
     </div>

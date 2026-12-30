@@ -80,7 +80,7 @@ async function handle(req: Request) {
   let body: Record<string, unknown>;
   try { body = await req.json(); } catch { return NextResponse.json({ error: "Bad request" }, { status: 400 }); }
   const family = sanitizeFamily(body.family);
-  const text = typeof body.text === "string" ? body.text.trim().slice(0, 700) : "";
+  const text = typeof body.text === "string" ? body.text.trim().slice(0, 50000) : "";
   if (!family || !text) return NextResponse.json({ error: "Bad request" }, { status: 400 });
   const history: ChatMsg[] = Array.isArray(body.history)
     ? (body.history as ChatMsg[]).filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string").slice(-10)
