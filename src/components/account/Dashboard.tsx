@@ -3,7 +3,7 @@ import { clearRef, storedRef } from "@/lib/invite";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, CalendarHeart, Globe2, Loader2, LogOut, Network, Plus, Trash2, Trees } from "lucide-react";
+import { ArrowRight, CalendarHeart, Globe2, Loader2, LogOut, Network, Plus, RotateCcw, Trash2, Trees } from "lucide-react";
 import { PaagLogo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
 import { familyFor } from "@/lib/new-tree";
@@ -11,6 +11,7 @@ import { CommunityButton } from "@/components/landing/CommunityButton";
 import { useAccount } from "./useAccount";
 
 interface TreeItem { id: string; title: string; people: number; updated_at: string; owner: string; members?: number; invitedAs?: string }
+interface DeletedItem { id: string; title: string; people: number; updated_at: string; deleted_at: string; days_left: number }
 interface Lists { mine: TreeItem[]; shared: TreeItem[] }
 const DRAFT_KEY = "maithil-panji.session.v1";
 
@@ -41,11 +42,19 @@ export function Dashboard() {
   const [confirmDelete, setConfirmDelete] = useState<TreeItem | null>(null);
   /** the id of the tree currently being deleted, so the row shows a spinner */
   const [deleting, setDeleting] = useState<string>("");
+  /** trees in the 30-day recovery window, and the id currently being restored */
+  const [deletedList, setDeletedList] = useState<DeletedItem[]>([]);
+  const [restoring, setRestoring] = useState<string>("");
 
   const load = useCallback(async () => {
     const res = await fetch("/api/me/trees", { cache: "no-store" });
     if (res.status === 401) { router.replace("/login?next=/app"); return; }
     if (res.ok) setLists(await res.json());
+    // also pick up anything in the recovery window; fail silently so a fresh database without the migration still works
+    fetch("/api/me/trees/deleted", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (j && Array.isArray(j.trees)) setDeletedList(j.trees); })
+      .catch(() => {});
   }, [router]);
 
   useEffect(() => {
@@ -88,12 +97,25 @@ export function Dashboard() {
       const res = await fetch(`/api/trees/${t.id}`, { method: "DELETE", headers: { "content-type": "application/json" }, body: "{}" });
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j.deleted) throw new Error(j.error ?? "Could not delete the tree.");
-      // optimistic: drop it from the local list; also re-fetch to stay in sync with the server
+      // optimistic: drop it from the active list and re-fetch (the server will also now include it in the recovery list)
       setLists((prev) => prev ? { ...prev, mine: prev.mine.filter((x) => x.id !== t.id) } : prev);
       setConfirmDelete(null);
       void load();
     } catch (e) { setErr(e instanceof Error ? e.message : "Could not delete the tree."); }
     finally { setDeleting(""); }
+  };
+
+  const doRestore = async (t: DeletedItem) => {
+    setRestoring(t.id); setErr("");
+    try {
+      const res = await fetch(`/api/trees/${t.id}/restore`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.restored) throw new Error(j.error ?? "Could not restore the tree.");
+      // optimistic: drop from deleted list; load() will refresh both lists
+      setDeletedList((prev) => prev.filter((x) => x.id !== t.id));
+      void load();
+    } catch (e) { setErr(e instanceof Error ? e.message : "Could not restore the tree."); }
+    finally { setRestoring(""); }
   };
 
   const Row = ({ t, cta, canDelete }: { t: TreeItem; cta: React.ReactNode; canDelete?: boolean }) => (
@@ -196,6 +218,38 @@ export function Dashboard() {
           </section>
         )}
 
+        {deletedList.length > 0 && (
+          <section aria-label="Recently deleted" className="space-y-3">
+            <h2 className="text-lg font-semibold">Recently deleted</h2>
+            <p className="text-sm text-muted-foreground">Trees here are permanently removed after 30 days. You can restore any of them until then.</p>
+            <ul className="space-y-3">
+              {deletedList.map((t) => (
+                <li key={t.id} className="flex items-center gap-3 rounded-2xl border border-dashed bg-card/50 p-4">
+                  <span className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary/40 text-muted-foreground"><Trees className="size-5" /></span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-display text-lg font-semibold leading-tight text-muted-foreground">{t.title}</div>
+                    <div className="truncate text-sm text-muted-foreground">
+                      {t.people} {t.people === 1 ? "person" : "people"} · deleted {ago(t.deleted_at)}
+                      {" · "}
+                      <span className={t.days_left <= 7 ? "text-terracotta font-medium" : ""}>
+                        {t.days_left} {t.days_left === 1 ? "day" : "days"} left
+                      </span>
+                    </div>
+                  </div>
+                  <Button
+                    variant="outline"
+                    disabled={restoring === t.id}
+                    onClick={() => { void doRestore(t); }}
+                  >
+                    {restoring === t.id ? <Loader2 className="size-4 animate-spin" /> : <RotateCcw className="size-4" />}
+                    Restore
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         {confirmDelete && (
           <div
             role="dialog"
@@ -213,10 +267,11 @@ export function Dashboard() {
                     <span className="font-medium text-foreground">{confirmDelete.title}</span>
                     {" "}with {confirmDelete.people} {confirmDelete.people === 1 ? "person" : "people"}
                     {confirmDelete.members && confirmDelete.members > 1 ? ` and ${confirmDelete.members - 1} helper${confirmDelete.members > 2 ? "s" : ""}` : ""}
-                    {" "}will be permanently removed from the server. This cannot be undone.
+                    {" "}will be moved to <span className="font-medium text-foreground">Recently deleted</span>.
+                    You can restore it for 30 days; after that it is permanently removed.
                   </p>
                   {confirmDelete.members && confirmDelete.members > 1 && (
-                    <p className="mt-2 text-xs text-terracotta">Your helpers will lose access to this tree.</p>
+                    <p className="mt-2 text-xs text-terracotta">Your helpers will lose access while it is deleted, and get it back if you restore.</p>
                   )}
                 </div>
               </div>

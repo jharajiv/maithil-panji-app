@@ -49,8 +49,8 @@ export interface ConnectRequest {
   combine?: { from: string; status: "offered" | "applied"; at: string };
 }
 export interface Suggestion { id: string; tree_id: string; person_id: string; field: string; value: string; note?: string; from_name?: string; created_at: string; status: "new" | "applied" | "dismissed" }
-export interface TreeRow { id: string; family: DFamily; rev: number; members: Member[]; updated_at: string; title?: string; people_count?: number }
-export type TreeSummary = Pick<TreeRow, "id" | "members" | "updated_at" | "title" | "people_count">;
+export interface TreeRow { id: string; family: DFamily; rev: number; members: Member[]; updated_at: string; title?: string; people_count?: number; /** when NULL the tree is live; when set the tree is in the 30-day recovery window */ deleted_at?: string | null }
+export type TreeSummary = Pick<TreeRow, "id" | "members" | "updated_at" | "title" | "people_count" | "deleted_at">;
 export interface AccountRow { id: string; email: string; phone?: string; name: string; created_at: string; consent_version?: string; profile?: Profile }
 /** a pending one-time sign-in code (only its hash is kept) */
 export interface LoginCode { email: string; code_hash: string; expires_at: string; attempts: number }
@@ -114,8 +114,16 @@ export interface Store {
   /** rebuild the flat people/relations rows of a tree from its family (best effort; the JSON copy is the source of truth) */
   syncPeople(treeId: string, family: DFamily): Promise<void>;
   addConsent(row: ConsentRow): Promise<void>;
-  /** removes the tree and its flat rows; returns false when it did not exist */
+  /** removes the tree and its flat rows; returns false when it did not exist. Used by the 30-day purge cron; UI code should call softDeleteTree instead. */
   deleteTree(id: string): Promise<boolean>;
+  /** soft delete: set deleted_at = now; the tree disappears from normal views but can be restored within the recovery window. */
+  softDeleteTree(id: string): Promise<boolean>;
+  /** clear deleted_at so the tree returns to normal views. */
+  restoreTree(id: string): Promise<boolean>;
+  /** trees this account owns that are currently soft-deleted (ordered newest-deleted first). */
+  listDeletedTreesFor(accountId: string): Promise<TreeSummary[]>;
+  /** hard-delete every soft-deleted tree whose deleted_at is older than this ISO timestamp. Returns the count purged. */
+  purgeDeletedTrees(olderThanIso: string): Promise<number>;
   /** women whose name starts with any of these letters (1–3 each), in any tree — used to find the same woman in another family's tree */
   findWomen(prefixes: string[], limit?: number): Promise<{ tree_id: string; person_id: string }[]>;
   /** ids of other trees whose root person has this gotra AND mool (the first filter for "may be the same family") */
@@ -221,7 +229,12 @@ function supabase(url: string, key: string): Store {
     async getSession(h) { return ((await call(`sessions?token_hash=eq.${encodeURIComponent(h)}&select=*`)) as SessionRow[])[0] ?? null; },
     async deleteSession(h) { await call(`sessions?token_hash=eq.${encodeURIComponent(h)}`, { method: "DELETE", prefer: "return=minimal" }); },
     async listTreesFor(accountId) {
-      return (await call(`trees?select=id,title,people_count,members,updated_at&members=cs.${encodeURIComponent(JSON.stringify([{ account_id: accountId }]))}&order=updated_at.desc&limit=100`)) as TreeSummary[];
+      // deleted_at=is.null hides soft-deleted trees from the normal view
+      return (await call(`trees?select=id,title,people_count,members,updated_at,deleted_at&deleted_at=is.null&members=cs.${encodeURIComponent(JSON.stringify([{ account_id: accountId }]))}&order=updated_at.desc&limit=100`)) as TreeSummary[];
+    },
+    async listDeletedTreesFor(accountId) {
+      // only soft-deleted trees, newest-deleted first, so the user can restore from the dashboard
+      return (await call(`trees?select=id,title,people_count,members,updated_at,deleted_at&deleted_at=not.is.null&members=cs.${encodeURIComponent(JSON.stringify([{ account_id: accountId }]))}&order=deleted_at.desc&limit=50`)) as TreeSummary[];
     },
     async addRefs(refs) {
       if (!refs.length) return;
@@ -315,6 +328,18 @@ function supabase(url: string, key: string): Store {
       const rows = (await call(`trees?id=eq.${encodeURIComponent(id)}`, { method: "DELETE", prefer: "return=representation" })) as unknown[] | null;
       return !!rows?.length; // persons / relations go with it (ON DELETE CASCADE)
     },
+    async softDeleteTree(id) {
+      const rows = (await call(`trees?id=eq.${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ deleted_at: new Date().toISOString() }), prefer: "return=representation" })) as unknown[] | null;
+      return !!rows?.length;
+    },
+    async restoreTree(id) {
+      const rows = (await call(`trees?id=eq.${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ deleted_at: null }), prefer: "return=representation" })) as unknown[] | null;
+      return !!rows?.length;
+    },
+    async purgeDeletedTrees(olderThanIso) {
+      const rows = (await call(`trees?deleted_at=lt.${encodeURIComponent(olderThanIso)}&deleted_at=not.is.null`, { method: "DELETE", prefer: "return=representation" })) as unknown[] | null;
+      return rows?.length ?? 0;
+    },
   };
 }
 
@@ -358,8 +383,29 @@ function file(): Store {
     getSession: (h) => lock(async () => (await read()).sessions?.find((x) => x.token_hash === h) ?? null),
     deleteSession: (h) => lock(async () => { const db = await read(); db.sessions = (db.sessions ?? []).filter((x) => x.token_hash !== h); await write(db); }),
     listTreesFor: (accountId) => lock(async () => dedupeTrees(Object.values((await read()).trees)
-      .filter((t) => t.members.some((m) => m.account_id === accountId))
-      .map(({ id, title, people_count, members, updated_at }) => ({ id, title, people_count, members, updated_at })))),
+      .filter((t) => !t.deleted_at && t.members.some((m) => m.account_id === accountId))
+      .map(({ id, title, people_count, members, updated_at, deleted_at }) => ({ id, title, people_count, members, updated_at, deleted_at })))),
+    listDeletedTreesFor: (accountId) => lock(async () => Object.values((await read()).trees)
+      .filter((t) => t.deleted_at && t.members.some((m) => m.account_id === accountId))
+      .sort((a, b) => (b.deleted_at ?? "").localeCompare(a.deleted_at ?? ""))
+      .map(({ id, title, people_count, members, updated_at, deleted_at }) => ({ id, title, people_count, members, updated_at, deleted_at }))),
+    softDeleteTree: (id) => lock(async () => { const db = await read(); const t = db.trees[id]; if (!t) return false; t.deleted_at = new Date().toISOString(); await write(db); return true; }),
+    restoreTree: (id) => lock(async () => { const db = await read(); const t = db.trees[id]; if (!t) return false; delete t.deleted_at; await write(db); return true; }),
+    purgeDeletedTrees: (olderThanIso) => lock(async () => {
+      const db = await read();
+      const ids: string[] = [];
+      for (const [id, t] of Object.entries(db.trees)) if (t.deleted_at && t.deleted_at < olderThanIso) ids.push(id);
+      for (const id of ids) {
+        db.notices = (db.notices ?? []).filter((x) => x.tree_id !== id);
+        delete db.trees[id];
+        db.persons = (db.persons ?? []).filter((p) => p.tree_id !== id);
+        db.rels = (db.rels ?? []).filter((r) => r.tree_id !== id);
+        db.suggestions = (db.suggestions ?? []).filter((x) => x.tree_id !== id);
+        db.stories = (db.stories ?? []).filter((x) => x.tree_id !== id);
+      }
+      await write(db);
+      return ids.length;
+    }),
     addRefs: (refs) => lock(async () => { const db = await read(); for (const r of refs) db.refs[`${r.kind}:${r.key}`] ??= r; await write(db); }),
     reviewRef: (row) => lock(async () => { const db = await read(); db.refs[`${row.kind}:${row.key}`] = { ...row }; await write(db); }),
     listRefs: () => lock(async () => Object.values((await read()).refs).filter((r) => r.status !== "rejected")),

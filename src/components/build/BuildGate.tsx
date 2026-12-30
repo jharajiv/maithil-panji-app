@@ -71,7 +71,7 @@ function ChooseScreen({ onImport, onFresh }: { onImport: () => void; onFresh: ()
         >
           <div className="text-xl font-semibold mb-2">Upload an existing vanshavali</div>
           <p className="text-sm text-muted-foreground mb-4">
-            Paste or upload your family's vanshavali in Hindi, Hinglish or English.
+            Paste or upload your family&apos;s vanshavali in Hindi, Hinglish or English.
             The AI reads it and builds a draft tree that you can then refine.
           </p>
           <div className="text-sm font-medium text-primary group-hover:underline">Start with upload →</div>
@@ -85,7 +85,7 @@ function ChooseScreen({ onImport, onFresh }: { onImport: () => void; onFresh: ()
           <div className="text-xl font-semibold mb-2">Build from scratch with chat</div>
           <p className="text-sm text-muted-foreground mb-4">
             Answer a few guided questions. The chat walks you through your family,
-            one person at a time. Good when you don't have anything written down.
+            one person at a time. Good when you don&apos;t have anything written down.
           </p>
           <div className="text-sm font-medium text-primary group-hover:underline">Start the chat →</div>
         </button>

@@ -58,7 +58,7 @@ export async function PUT(req: Request, { params }: Ctx) {
   return NextResponse.json({ rev: saved.rev });
 }
 
-/** DELETE { k } → owner only: permanently removes the online copy (the device copy stays with the user). */
+/** DELETE { k } → owner only: moves the tree to the 30-day recovery window (soft delete). The owner can restore it from the dashboard. After 30 days the daily cleanup cron hard-deletes it. */
 export async function DELETE(req: Request, { params }: Ctx) {
   const store = getStore();
   if (!store) return NextResponse.json({ error: "Sharing is not set up yet." }, { status: 503 });
@@ -70,6 +70,7 @@ export async function DELETE(req: Request, { params }: Ctx) {
   const me = row && (await access(req, row, typeof body.k === "string" ? body.k : null));
   if (!row || !me) return NextResponse.json({ error: "This link is not valid any more." }, { status: 404 });
   if (me.role !== "owner") return NextResponse.json({ error: "Only the owner can delete the tree." }, { status: 403 });
-  await store.deleteTree(id);
-  return NextResponse.json({ deleted: true });
+  if (row.deleted_at) return NextResponse.json({ deleted: true, soft: true, deleted_at: row.deleted_at });
+  await store.softDeleteTree(id);
+  return NextResponse.json({ deleted: true, soft: true, deleted_at: new Date().toISOString() });
 }
