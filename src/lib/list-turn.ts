@@ -87,7 +87,7 @@ async function parseListAI(deps: AgentDeps, goal: Goal, text: string, family: DF
   const ask = (model: string) => deps.client.messages.create({
     model, max_tokens: 500,
     system: [{ type: "text", text: LIST_PROMPT, cache_control: { type: "ephemeral" } }, { type: "text", text: `QUESTION THAT WAS ASKED:\n${goal.question}\n\nPEOPLE ALREADY IN THE TREE (do not list them again as new): ${known || "(none)"}` }],
-    tools: [RECORD_TOOL], tool_choice: { type: "tool", name: "record_answer" },
+    tools: [RECORD_TOOL], tool_choice: { type: "auto" },
     messages: [{ role: "user", content: text.slice(0, 700) }],
   });
   // reading names is easy work: the smaller model does it; if that fails for any reason the main model tries, then the plain reader

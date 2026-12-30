@@ -373,13 +373,22 @@ export async function runTurn(deps: AgentDeps, input: TurnInput): Promise<TurnOu
         { type: "text", text: dynamic },
       ],
       tools: command ? [...(TOOLS as Anthropic.Messages.Tool[]), BULK_TOOL] : TOOLS,
-      tool_choice: { type: "any" },
+      tool_choice: { type: "auto" },
       messages,
     });
     logUsage(deps, command ? "command" : "interview", deps.model, res.usage);
     messages.push({ role: "assistant", content: res.content });
     const uses = res.content.filter((b): b is Anthropic.Messages.ToolUseBlock => b.type === "tool_use");
-    if (!uses.length) break;
+    if (!uses.length) {
+      // model answered in plain text instead of calling a tool — use that text as the reply
+      const textBlock = res.content.find((b): b is Anthropic.Messages.TextBlock => b.type === "text");
+      const msg = textBlock?.text?.trim();
+      if (msg) {
+        const g = nextGoal(family);
+        say = { message: msg.slice(0, 900), quick: g?.quick ?? [] };
+      }
+      break;
+    }
 
     const results: Anthropic.Messages.ToolResultBlockParam[] = [];
     const reading = uses.some((u) => u.name.startsWith("lookup_") || u.name === "get_faq");
